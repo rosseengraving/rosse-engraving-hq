@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { isConfigured, supabase } from './lib/supabase'
 import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listMembers, listOrders, listStock } from './lib/data'
 import { roleLabel } from './lib/format'
@@ -34,8 +34,26 @@ const TABS = [
   { id: 'install', label: 'Install', icon: '↓' }
 ]
 
+// Inactivity logout: 30 minutes with no activity signs you out, but at
+// 25 minutes the app asks "Are you still there?" first. Tapping yes
+// resets the timer. The timer keeps running while the app is minimised
+// (that counts as inactive), so coming back after 30 minutes asks you to
+// sign in again instead of leaving business data open on a shared phone.
+const IDLE_WARN_MS = 25 * 60 * 1000
+const IDLE_LIMIT_MS = 30 * 60 * 1000
+const SESSION_TIMEOUT_MS = 8000
+
 export default function App() {
-  const [tab, setTab] = useState('pipeline')
+  const [tab, setTab] = useState(() => {
+    // Stay on the same screen when the app is minimised and reopened:
+    // remember the tab so a restart lands back where you were.
+    try {
+      const saved = window.localStorage.getItem('hq-tab')
+      return saved && TABS.some((t) => t.id === saved) ? saved : 'pipeline'
+    } catch {
+      return 'pipeline'
+    }
+  })
   const [user, setUser] = useState(null)
   const [member, setMember] = useState(null)
   const [authChecked, setAuthChecked] = useState(false)
@@ -53,7 +71,19 @@ export default function App() {
   // The request id from the email link (#access-request=<id>), so People
   // can highlight it for the owner.
   const [highlightRequestId, setHighlightRequestId] = useState(null)
+  // Inactivity warning: seconds left before the 30-minute sign-out.
+  const [idleLeft, setIdleLeft] = useState(null)
+  const lastActivityRef = useRef(Date.now())
   const install = useInstallPrompt()
+
+  // Remember the tab so a restart (e.g. after minimising) lands back here.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('hq-tab', tab)
+    } catch {
+      // Storage unavailable — the tab just resets to Orders next time.
+    }
+  }, [tab])
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -72,7 +102,13 @@ export default function App() {
 
   const loadSession = useCallback(async () => {
     try {
-      const { data } = await supabase.auth.getSession()
+      // Never hang on the black "Loading…" screen: if the session check
+      // does not answer in a few seconds (slow network, app just reopened
+      // after being minimised), fall through to the sign-in screen.
+      const { data } = await Promise.race([
+        supabase.auth.getSession(),
+        new Promise((resolve) => setTimeout(() => resolve({ data: { session: null }, timedOut: true }), SESSION_TIMEOUT_MS))
+      ])
       const sessionUser = data?.session?.user || null
       setUser(sessionUser)
       if (sessionUser?.email) {
@@ -160,8 +196,62 @@ export default function App() {
     setMember(null)
     setNeedsSetup(false)
     setHighlightRequestId(null)
+    setIdleLeft(null)
     setTab('pipeline')
   }
+
+  // Inactivity logout. Only runs while signed in. Any tap, keypress or
+  // scroll resets the clock. At 25 quiet minutes the app asks "Are you
+  // still there?" with the time left; tapping yes resets the clock. At
+  // 30 quiet minutes it signs you out. The clock is timestamp-based, so
+  // it keeps counting while the app is minimised and catches up the
+  // moment you come back — you are never stuck on a dead screen.
+  const markActive = useCallback(() => {
+    lastActivityRef.current = Date.now()
+    setIdleLeft(null)
+  }, [])
+
+  useEffect(() => {
+    if (!user) {
+      setIdleLeft(null)
+      return
+    }
+    lastActivityRef.current = Date.now()
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll']
+    const onActivity = () => markActive()
+    events.forEach((e) => window.addEventListener(e, onActivity, { passive: true }))
+    const tick = setInterval(() => {
+      const quietMs = Date.now() - lastActivityRef.current
+      if (quietMs >= IDLE_LIMIT_MS) {
+        clearInterval(tick)
+        signOut()
+      } else if (quietMs >= IDLE_WARN_MS) {
+        setIdleLeft(Math.max(0, Math.ceil((IDLE_LIMIT_MS - quietMs) / 1000)))
+      }
+    }, 1000)
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, onActivity))
+      clearInterval(tick)
+    }
+  }, [user, markActive])
+
+  // Coming back after being minimised: re-check the clock right away so
+  // the warning (or sign-out) shows immediately instead of waiting for
+  // the next tick.
+  useEffect(() => {
+    if (!user) return
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      const quietMs = Date.now() - lastActivityRef.current
+      if (quietMs >= IDLE_LIMIT_MS) {
+        signOut()
+      } else if (quietMs >= IDLE_WARN_MS) {
+        setIdleLeft(Math.max(0, Math.ceil((IDLE_LIMIT_MS - quietMs) / 1000)))
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [user])
 
   // --- not connected yet ---
   if (!isConfigured) {
@@ -315,6 +405,20 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      {idleLeft !== null && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Are you still there?">
+          <div className="card" style={{ maxWidth: 340, margin: '0 16px', textAlign: 'center' }}>
+            <h2 style={{ marginTop: 0 }}>Are you still there?</h2>
+            <p style={{ margin: '8px 0 16px' }}>
+              You&apos;ll be signed out in {Math.floor(idleLeft / 60)}:{String(idleLeft % 60).padStart(2, '0')}.
+            </p>
+            <button className="btn primary block" type="button" onClick={markActive}>
+              Yes, I&apos;m still here
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
