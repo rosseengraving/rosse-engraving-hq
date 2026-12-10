@@ -239,3 +239,51 @@ Rebuilt + re-tested the final dev build on phone (360x800) and PC
   change the sheet's format or tabs.
 
 ## Phase 1 — Test rig (DONE Dec 10, 2026)
+
+## New workstream — Request-access onboarding (Dec 10, 2026, dev only, UNCOMMITTED)
+
+Landon: a person requests access, he verifies with his email, then the
+person gets a page to set their own username and password. Built on dev,
+NOT pushed to main, NOT live. Full design + setup checklist in
+docs/request-access-design.md.
+
+Flow: (1) "Request access" on the sign-in screen (name, email, role
+Sales default / Co-owner) inserts a pending row in `access_requests`.
+(2) The `access-requests` Edge Function emails Landon a link that
+deep-links to the request in People (`#access-request=<id>`); the link
+does NOT approve by itself — Landon must be signed in as owner and tap
+Approve. (3) Approve sends a Supabase invite email; the invitee clicks
+it, lands on the Setup screen, picks a username and sets a password.
+The Edge Function moves their sign-in email to <username>@rosse-hq.local
+(so username sign-in works, like Landon's account), creates their
+member row (real email, username, auth_id, approved role), and marks
+the request completed. Landon never sees or sets a password. The owner
+can also invite directly from People ("+ Invite person"). Public
+sign-ups must be turned OFF in the dashboard so this is the only way in.
+
+Files: supabase/migrations/20261210_access_requests.sql (table + RLS),
+supabase/functions/access-requests/ (index.ts, lib.ts, test.mjs),
+src/screens/Setup.jsx (new), Auth.jsx (request form; sign-in accepts
+username OR email), People.jsx (pending requests + invite), App.jsx
+(member lookup by auth id first — fixes Landon's lookup; Setup mode;
+deep link), data.js (request-access functions), helpKB.js, README.md.
+
+Tested: build passes; Edge Function lib 6/6 Node tests pass; headless
+rig 8/8 phone + 8/8 PC for the request form (renders, validates,
+fails gracefully with no table yet, no crash); smoke test still passes.
+SQL reviewed, not run against the live DB. Edge Function syntax-checked.
+
+NOT yet verified (needs real email/phone + deployment): end-to-end
+request → email → approve → invite → setup; invite expiry; passkey
+after setup; Landon's Owner lookup in the app. Setup steps (migration,
+deploy function, Resend key, dashboard settings) are in
+docs/request-access-design.md § "Setup the parent agent still has to do".
+
+CONCURRENT WORK WARNING: the stock reservation feature is being built
+on the same dev branch at the same time. src/lib/data.js and
+supabase/schema.sql contain BOTH this work and the stock reservation
+work (stock_item_id, stock_availability, fulfilment trigger), and
+Pipeline/Stock/Turnaround + supabase/migrations/20261210_stock_reservation.sql
+are the stock reservation subagent's. This workstream was deliberately
+LEFT UNCOMMITTED so as not to commit the other subagent's unfinished
+work or a mixed state. The parent should commit once both are done.

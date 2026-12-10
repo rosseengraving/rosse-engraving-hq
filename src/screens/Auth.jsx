@@ -1,13 +1,22 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { requestAccess } from '../lib/data'
 import { Field, Notice } from '../components/ui'
 
-// Sign-in is by USERNAME and password — no email needed.
-// A username maps to an internal sign-in address behind the scenes
-// (username lowercased + @rosse-hq.local). The address is never a real
-// email and no email is ever sent. The member's real email, if they have
-// one, lives in the members table for contact only.
-const signInEmailFor = (username) => `${username.trim().toLowerCase()}@rosse-hq.local`
+// Sign-in is by USERNAME and password — no email needed. A username maps
+// to an internal sign-in address behind the scenes (username lowercased +
+// @rosse-hq.local). The address is never a real email and no email is
+// ever sent. The member's real email, if they have one, lives in the
+// members table for contact only.
+// People who joined through the invite flow sign in with the REAL email
+// they were invited with, until they finish setup (setup moves their
+// sign-in email to the internal address above). So: if what was typed
+// looks like an email, use it as-is; otherwise treat it as a username.
+const signInEmailFor = (value) => {
+  const clean = (value || '').trim().toLowerCase()
+  if (clean.includes('@')) return clean
+  return `${clean}@rosse-hq.local`
+}
 
 // True when this browser has the WebAuthn API at all. That only means the
 // button can be shown — whether the device actually has Face ID or a
@@ -35,6 +44,8 @@ export default function Auth({ onSignedIn }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [passkeyError, setPasskeyError] = useState('')
+  // Request-access form, shown instead of the sign-in form.
+  const [showRequest, setShowRequest] = useState(false)
   // After a password sign-in, if the user has no passkey yet, offer to set
   // one up. Shown once per sign-in, never forced, never shown again once
   // a passkey exists.
@@ -142,6 +153,18 @@ export default function Auth({ onSignedIn }) {
     )
   }
 
+  if (showRequest) {
+    return (
+      <div className="main">
+        <div className="screen-head">
+          <h1>Request access</h1>
+          <p>Ask Landon to add you to the team. If he approves, you get an email to set up your own username and password.</p>
+        </div>
+        <RequestAccessForm onBack={() => setShowRequest(false)} />
+      </div>
+    )
+  }
+
   return (
     <div className="main">
       <div className="screen-head">
@@ -169,7 +192,7 @@ export default function Auth({ onSignedIn }) {
       <h2 className="mt">Or sign in with your username and password</h2>
 
       <form className="card" onSubmit={signIn}>
-        <Field label="Username">
+        <Field label="Username or email">
           <input
             className="input"
             type="text"
@@ -177,7 +200,7 @@ export default function Auth({ onSignedIn }) {
             autoComplete="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="Your username"
+            placeholder="Your username, or the email you were invited with"
           />
         </Field>
 
@@ -200,10 +223,119 @@ export default function Auth({ onSignedIn }) {
         </button>
       </form>
 
+      <p className="center" style={{ marginTop: 16 }}>
+        <button className="btn ghost" type="button" onClick={() => setShowRequest(true)}>
+          Don&apos;t have an account? Request access
+        </button>
+      </p>
+
       <Notice>
         New here? Ask Landon to add you to the team first — sign-in only works for
         people already on the list. Forgot your password? Ask Landon to reset it for you.
       </Notice>
     </div>
+  )
+}
+
+// The public request form. Anyone may submit it; it creates a request
+// row and nothing else. No account is created and no access is granted
+// until Landon approves it.
+function RequestAccessForm({ onBack }) {
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState('sales')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [sent, setSent] = useState(false)
+  const [emailSent, setEmailSent] = useState(true)
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setError('')
+    setBusy(true)
+    try {
+      const result = await requestAccess({ name, email, requestedRole: role })
+      setEmailSent(result.emailSent)
+      setSent(true)
+    } catch (err) {
+      if (err?.code === 'ALREADY_REQUESTED' || err?.message === 'ALREADY_REQUESTED') {
+        setSent(true)
+        setEmailSent(true)
+      } else {
+        setError(err?.message || 'Could not send the request. Check your connection and try again.')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (sent) {
+    return (
+      <div className="card">
+        <h2>Request sent</h2>
+        <p style={{ margin: '8px 0 0' }}>
+          Landon will review it. If he approves, you get an email to set up
+          your own username and password.
+        </p>
+        {!emailSent && (
+          <p style={{ margin: '8px 0 0', fontSize: 14 }}>
+            The email to Landon could not be sent just now, but your request
+            is saved and he will see it in the app.
+          </p>
+        )}
+        <div className="btnrow" style={{ marginTop: 16 }}>
+          <button className="btn primary block" type="button" onClick={onBack}>
+            Back to sign in
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <Field label="Your name">
+        <input
+          className="input"
+          type="text"
+          required
+          autoComplete="name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Charlene Rosse"
+        />
+      </Field>
+
+      <Field label="Your email" hint="Landon approves from his email, and your setup link is sent here.">
+        <input
+          className="input"
+          type="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@example.com"
+        />
+      </Field>
+
+      <Field label="What do you need to do?">
+        <select className="input" value={role} onChange={(e) => setRole(e.target.value)}>
+          <option value="sales">Sales — add orders, record payments, add steps</option>
+          <option value="co_owner">Co-owner — almost everything the owner can do</option>
+        </select>
+        <div className="hint">Landon decides the final role when he approves.</div>
+      </Field>
+
+      {error && <p className="error">{error}</p>}
+
+      <div className="btnrow">
+        <button className="btn ghost" type="button" disabled={busy} onClick={onBack}>
+          Back
+        </button>
+        <button className="btn primary" type="submit" disabled={busy}>
+          {busy ? 'Sending…' : 'Send request'}
+        </button>
+      </div>
+    </form>
   )
 }

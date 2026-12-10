@@ -162,17 +162,36 @@ export const HELP_ENTRIES = [
     keywords: [
       'add person', 'add a person', 'add team', 'new person', 'new team member',
       'add someone', 'invite', 'add a team member', 'add user', 'new user',
-      'add mom', 'add sales'
+      'add mom', 'add sales', 'invite person', 'invite someone', 'send invite'
     ],
     intro: 'Here is how to add a person to the team. Only the owner can do this.',
     steps: [
       'Tap the People tab at the bottom.',
-      'Tap the "+ Add person" button.',
-      'Type their email and their name.',
+      'Tap the "+ Invite person" button.',
+      'Type their name and their email.',
       'Pick their role: Owner, Co-owner, or Sales.',
-      'Tap "Add person".'
+      'Tap "Send invite". They get an email to set up their own username and password.'
     ],
-    note: 'After you add them, give them their username and password so they can sign in. If they forget the password later, only Landon can reset it.'
+    note: 'You never see or set their password. They pick it themselves. They can also ask for access themselves from the sign-in screen, and you approve them on the People tab.'
+  },
+  {
+    id: 'request-access',
+    question: 'How do I ask for access to the app?',
+    keywords: [
+      'request access', 'ask for access', 'get access', 'join the team',
+      'request', 'ask to join', 'new account', 'create account', 'sign up',
+      'signup', 'register', 'i need access', 'need access', 'get an account',
+      'how do i join', 'join', 'access'
+    ],
+    intro: 'Here is how to ask for access to the app.',
+    steps: [
+      'Open the app and go to the sign-in screen.',
+      'Tap "Don\'t have an account? Request access".',
+      'Type your name and your email.',
+      'Pick what you need to do: Sales or Co-owner.',
+      'Tap "Send request". Landon gets an email about it.'
+    ],
+    note: 'Landon reviews every request. If he approves, you get an email to set up your own username and password. Until then you cannot sign in.'
   },
   {
     id: 'roles',
@@ -266,7 +285,7 @@ export const HELP_ENTRIES = [
     ],
     intro: 'Here is how to sign in.',
     steps: [
-      'Type the username Landon gave you.',
+      'Type your username. If you joined by email invite and have not set a username yet, type the email you were invited with instead.',
       'Type your password.',
       'Tap "Sign in".'
     ],
@@ -284,12 +303,12 @@ export const HELP_ENTRIES = [
     ],
     intro: 'Try these steps first. If none of them work, only Landon can fix it.',
     steps: [
-      'Check the username spelling. It is the one Landon gave you, all lower case.',
+      'Check the username spelling. It is the one you picked when you set up your account, all lower case.',
       'Check Caps Lock is off, then type the password again slowly.',
       'Tap "Sign in" again.',
       'If it still does not work, ask Landon to reset your password for you.'
     ],
-    note: 'There is no "forgot password" button in the app. Only Landon can reset a password. And if you are new, Landon has to add you to the team first. Sign-in only works for people already on the list.'
+    note: 'There is no "forgot password" button in the app. Only Landon can reset a password. And if you are new, you have to ask for access first — tap "Request access" on the sign-in screen, and Landon approves it.'
   },
   {
     id: 'sign-out',
@@ -453,7 +472,8 @@ export const HELP_SUGGESTIONS = [
   'How do I check stock?',
   'Can we do this job?',
   'How do I install the app?',
-  "I can't sign in"
+  "I can't sign in",
+  'How do I ask for access to the app?'
 ]
 
 // Words that carry no meaning on their own, ignored when scoring

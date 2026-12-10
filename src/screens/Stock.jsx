@@ -28,7 +28,7 @@ export default function Stock({ stock, role, refresh }) {
     <div>
       <div className="screen-head">
         <h1>Stock</h1>
-        <p>What is on hand, right now. Tap + or − to adjust after a job or a delivery.</p>
+        <p>What is on hand, right now — and what is actually free. Open orders reserve blanks, so Available is what you can still promise. Tap + or − to adjust after a job or a delivery.</p>
       </div>
 
       {!editable && (
@@ -52,12 +52,28 @@ export default function Stock({ stock, role, refresh }) {
               <span className="name">{s.item}</span>
               <span className="price" style={{ fontSize: 15 }}>{s.colour}</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginTop: 12, flexWrap: 'wrap' }}>
               <div>
                 <div style={{ fontSize: 13, color: 'var(--muted)' }}>On hand</div>
                 <div style={{ fontSize: 26, fontWeight: 700, color: '#fff', lineHeight: 1.1 }}>{s.onHand}</div>
               </div>
-              {editable && (
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: 13, color: 'var(--muted)' }}>Available</div>
+                <div style={{ fontSize: 26, fontWeight: 700, color: s.available < 0 ? '#ff6b6b' : '#fff', lineHeight: 1.1 }}>{s.available}</div>
+                {s.reserved > 0 && (
+                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                    {s.reserved} reserved by open order{s.reserved === 1 ? '' : 's'}
+                  </div>
+                )}
+                {s.available < 0 && (
+                  <div style={{ fontSize: 12, color: '#ff6b6b', marginTop: 2 }}>
+                    Short by {Math.abs(s.available)} — more promised than on hand
+                  </div>
+                )}
+              </div>
+            </div>
+            {editable && (
+              <div style={{ marginTop: 12 }}>
                 <div className="stepper">
                   <button
                     disabled={busy || s.onHand <= 0}
@@ -71,8 +87,8 @@ export default function Stock({ stock, role, refresh }) {
                     aria-label={`One more ${s.item} ${s.colour}`}
                   >+</button>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
             {editable && (
               <div style={{ marginTop: 10 }}>
                 {setFor === s.id ? (

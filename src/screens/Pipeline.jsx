@@ -5,7 +5,7 @@ import { Field, MoneyLine, Notice, StatusPill } from '../components/ui'
 
 const ALL = 'all'
 
-export default function Pipeline({ orders, role, refresh }) {
+export default function Pipeline({ orders, stock, role, refresh }) {
   const [filter, setFilter] = useState(ALL)
   const [query, setQuery] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -38,6 +38,7 @@ export default function Pipeline({ orders, role, refresh }) {
     return (
       <OrderDetail
         order={selected}
+        stock={stock}
         role={role}
         onBack={() => setSelectedId(null)}
         refresh={refresh}
@@ -118,6 +119,7 @@ export default function Pipeline({ orders, role, refresh }) {
         <AddOrderForm
           busy={busy}
           isSales={role === 'sales'}
+          stock={stock}
           onCancel={() => setShowForm(false)}
           onSubmit={async (values) => {
             setBusy(true)
@@ -138,9 +140,10 @@ export default function Pipeline({ orders, role, refresh }) {
   )
 }
 
-function AddOrderForm({ onSubmit, onCancel, busy, isSales }) {
+function AddOrderForm({ onSubmit, onCancel, busy, isSales, stock }) {
   const [customerName, setCustomerName] = useState('')
   const [itemDescription, setItemDescription] = useState('')
+  const [stockItemId, setStockItemId] = useState('')
   const [quantity, setQuantity] = useState(1)
   const [totalCad, setTotalCad] = useState('')
   const [dueDate, setDueDate] = useState('')
@@ -153,7 +156,7 @@ function AddOrderForm({ onSubmit, onCancel, busy, isSales }) {
         e.preventDefault()
         // Sales never sets a price — Landon adds it later (the server
         // enforces this too: a sales order must have no total).
-        onSubmit({ customerName, itemDescription, quantity, totalCad: isSales ? '' : totalCad, dueDate, notes })
+        onSubmit({ customerName, itemDescription, stockItemId, quantity, totalCad: isSales ? '' : totalCad, dueDate, notes })
       }}
     >
       <h2>New order</h2>
@@ -163,6 +166,23 @@ function AddOrderForm({ onSubmit, onCancel, busy, isSales }) {
         </Field>
         <Field label="Item">
           <input className="input" required value={itemDescription} onChange={(e) => setItemDescription(e.target.value)} placeholder="e.g. 20oz tumbler, black" />
+        </Field>
+        <Field
+          label="Stock item"
+          hint="Pick the blank this order uses. Those blanks are then reserved — Available stock drops by the quantity until the order is picked up or cancelled. Leave it blank if the order is not for a stocked blank."
+        >
+          <select
+            className="input"
+            value={stockItemId}
+            onChange={(e) => setStockItemId(e.target.value)}
+          >
+            <option value="">No stock item</option>
+            {(stock || []).map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.item} — {s.colour} ({s.available} available)
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label="Quantity">
           <input className="input" type="number" min="1" step="1" required value={quantity} onChange={(e) => setQuantity(e.target.value)} />
@@ -190,7 +210,7 @@ function AddOrderForm({ onSubmit, onCancel, busy, isSales }) {
   )
 }
 
-function OrderDetail({ order, role, onBack, refresh }) {
+function OrderDetail({ order, stock, role, onBack, refresh }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
@@ -204,11 +224,13 @@ function OrderDetail({ order, role, onBack, refresh }) {
   const [edit, setEdit] = useState({
     customerName: order.customerName,
     itemDescription: order.itemDescription,
+    stockItemId: order.stockItemId ? String(order.stockItemId) : '',
     quantity: order.quantity,
     totalCad: order.totalCad === null ? '' : String(order.totalCad),
     dueDate: order.dueDate || '',
     notes: order.notes || ''
   })
+  const linkedStock = (stock || []).find((s) => s.id === order.stockItemId) || null
 
   const run = async (fn) => {
     setBusy(true)
@@ -233,6 +255,7 @@ function OrderDetail({ order, role, onBack, refresh }) {
         const patch = {
           customerName: edit.customerName,
           itemDescription: edit.itemDescription,
+          stockItemId: edit.stockItemId,
           quantity: edit.quantity,
           dueDate: edit.dueDate,
           notes: edit.notes
@@ -272,6 +295,12 @@ function OrderDetail({ order, role, onBack, refresh }) {
         <MoneyLine label="Balance owing" value={order.balanceCad} strong />
         <div className="kv"><span className="k">Due</span><span className="v">{order.dueDate ? shortDate(order.dueDate) : 'No due date'}</span></div>
         <div className="kv"><span className="k">Created</span><span className="v">{shortDate(order.createdAt)}</span></div>
+        {linkedStock && (
+          <div className="kv">
+            <span className="k">Stock item</span>
+            <span className="v">{linkedStock.item} — {linkedStock.colour} · ×{order.quantity} reserved</span>
+          </div>
+        )}
         {order.notes && <p className="mt" style={{ overflowWrap: 'anywhere' }}>{order.notes}</p>}
       </div>
 
@@ -289,6 +318,12 @@ function OrderDetail({ order, role, onBack, refresh }) {
             </button>
           ))}
         </div>
+        {linkedStock && order.status !== 'picked_up' && order.status !== 'cancelled' && (
+          <p className="hint" style={{ marginTop: 8 }}>
+            Marking this Picked up takes {order.quantity} {linkedStock.item} ({linkedStock.colour}) out of stock.
+            Cancelling releases the reservation instead.
+          </p>
+        )}
       </div>
 
       <h3 className="section-title">Record a payment</h3>
@@ -388,6 +423,21 @@ function OrderDetail({ order, role, onBack, refresh }) {
             </Field>
             <Field label="Item">
               <input className="input" required disabled={isSales} value={edit.itemDescription} onChange={(e) => setEdit({ ...edit, itemDescription: e.target.value })} />
+            </Field>
+            <Field label="Stock item" hint="Which blank this order uses. Changing it moves the reservation to the other blank.">
+              <select
+                className="input"
+                disabled={isSales}
+                value={edit.stockItemId}
+                onChange={(e) => setEdit({ ...edit, stockItemId: e.target.value })}
+              >
+                <option value="">No stock item</option>
+                {(stock || []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.item} — {s.colour} ({s.available} available)
+                  </option>
+                ))}
+              </select>
             </Field>
             <Field label="Quantity">
               <input className="input" type="number" min="1" step="1" required disabled={isSales} value={edit.quantity} onChange={(e) => setEdit({ ...edit, quantity: e.target.value })} />

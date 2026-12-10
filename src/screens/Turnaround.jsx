@@ -26,9 +26,14 @@ export default function Turnaround({ stock, orders, role }) {
   const totalMinutes = thisJobMinutes + aheadMinutes
 
   const onHand = selected ? selected.onHand : 0
+  // Available is what is actually free: on hand minus what open orders
+  // have already reserved. The verdict must use Available, or it would
+  // promise blanks that are already spoken for.
+  const available = selected ? selected.available : 0
+  const reserved = selected ? selected.reserved : 0
   const qty = Number(quantity || 0)
-  const covered = selected && qty > 0 && onHand >= qty
-  const shortBy = selected && qty > 0 ? Math.max(0, qty - onHand) : 0
+  const covered = selected && qty > 0 && available >= qty
+  const shortBy = selected && qty > 0 ? Math.max(0, qty - available) : 0
   const answered = Boolean(selected) && qty > 0
 
   const hours = Math.floor(totalMinutes / 60)
@@ -60,7 +65,7 @@ export default function Turnaround({ stock, orders, role }) {
                 <option value="">Choose a blank…</option>
                 {stock.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.item} — {s.colour} ({s.onHand} on hand)
+                    {s.item} — {s.colour} ({s.available} available)
                   </option>
                 ))}
               </select>
@@ -102,15 +107,15 @@ export default function Turnaround({ stock, orders, role }) {
                 <div className="big">{covered ? 'YES' : 'NO'}</div>
                 <p>
                   {covered
-                    ? `There are enough ${selected.item} (${selected.colour}) blanks on hand for ${qty}.`
-                    : `Short by ${shortBy} ${selected.item} (${selected.colour}) blank${shortBy === 1 ? '' : 's'} — ${onHand} on hand, ${qty} needed.`}
+                    ? `There are enough ${selected.item} (${selected.colour}) blanks free for ${qty}.`
+                    : `Short by ${shortBy} ${selected.item} (${selected.colour}) blank${shortBy === 1 ? '' : 's'} — ${available} available, ${qty} needed.`}
                 </p>
               </div>
 
               <div className="card">
                 <div className="kv">
                   <span className="k">Stock cover</span>
-                  <span className="v">{onHand} on hand / {qty} needed</span>
+                  <span className="v">{available} available / {qty} needed · {onHand} on hand{reserved > 0 ? `, ${reserved} reserved` : ''}</span>
                 </div>
                 <div className="kv">
                   <span className="k">Jobs ahead of it</span>

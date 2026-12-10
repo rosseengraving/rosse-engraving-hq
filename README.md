@@ -26,8 +26,10 @@ home screens.
 6. **Open the site** at `https://rosseengraving.github.io/rosse-engraving-pwa/`
    and install it: Android → Chrome menu → "Add to Home screen"; iPhone →
    Safari share → "Add to Home Screen".
-7. **Sign in** with an email that is on the team list (People tab). The owner
-   adds Charlene and Wade there first.
+7. **Sign in** with your username and password. New team members ask for
+   access from the sign-in screen ("Request access"); the owner approves
+   them on the People tab and they get an email to set up their own
+   username and password. See `docs/request-access-design.md`.
 
 ## Local development
 
@@ -56,8 +58,11 @@ it never shows fake data.
 - **Review** — monthly totals in America/Edmonton time: income received that
   month with a per-method breakdown, orders created, what was completed, and
   balance still outstanding.
-- **People** — team list with roles. Owner only can add or remove people.
-  Sales can add orders and view, but cannot delete orders or change prices.
+- **People** — team list with roles. Owner only can invite or remove
+  people. New people ask for access from the sign-in screen; the owner
+  approves them here and they set up their own username and password
+  from the invite email. Sales can add orders and view, but cannot delete
+  orders or change prices.
 
 ## Notes for maintainers
 

@@ -70,10 +70,20 @@
 -- only. That is enforced twice — by the RLS policy (UPDATE allowed) and
 -- by the BEFORE UPDATE trigger `trg_orders_sales_guard`, which raises an
 -- exception if a sales user tries to change ANY other column, including
--- total_cad. The trigger also stamps updated_at on every order update.
+-- total_cad and stock_item_id. The trigger also stamps updated_at on every order update.
 -- At creation, a sales order must have total_cad NULL and status 'quote'
 -- (enforced by the INSERT policy below — Charlene never quotes prices,
 -- Landon prices every order). A sales step must not be pre-marked done.
+--
+-- STOCK RESERVATION (Dec 10, 2026): an order may link to a stock item
+-- (orders.stock_item_id). While the order is open (status quote,
+-- awaiting_payment, paid_ready, in_production or done) its quantity is
+-- reserved from that item: Available = on_hand - reserved, computed by
+-- the stock_availability view below. Marking the order picked_up takes
+-- the cups out of on_hand (trigger trg_orders_stock_fulfilment) and
+-- releases the reservation; cancelling releases it without touching
+-- on_hand. The view runs as its owner so it counts ALL open orders,
+-- even for a Sales user who only sees their own.
 -- ============================================================================
 
 -- Extensions ----------------------------------------------------------------
@@ -95,6 +105,7 @@ create table if not exists public.orders (
   created_by       uuid default auth.uid(),
   customer_name    text,
   item_description text,
+  stock_item_id    bigint references public.stock_items(id) on delete set null,
   quantity         int check (quantity >= 0),
   total_cad        numeric(10,2) check (total_cad >= 0),
   status           text check (status in ('quote','awaiting_payment','paid_ready','in_production','done','picked_up','cancelled')),
@@ -129,6 +140,34 @@ create table if not exists public.stock_items (
   on_hand    int check (on_hand >= 0),
   updated_at timestamptz
 );
+
+-- Access requests: people who asked to join the team. Created by an
+-- anonymous visitor from the "Request access" form, reviewed by the
+-- owner, and completed when the invited person sets up their own
+-- username and password from the invite email. See
+-- supabase/migrations/20261210_access_requests.sql and
+-- docs/request-access-design.md for the full flow and security notes.
+create table if not exists public.access_requests (
+  id               uuid primary key default gen_random_uuid(),
+  name             text not null check (length(name) >= 1 and length(name) <= 100),
+  email            text not null check (email like '%@%.%' and length(email) <= 254),
+  requested_role   text not null default 'sales' check (requested_role in ('sales', 'co_owner')),
+  approved_role    text check (approved_role in ('owner', 'co_owner', 'sales')),
+  status           text not null default 'pending' check (status in ('pending', 'approved', 'declined', 'completed')),
+  requested_at     timestamptz not null default now(),
+  decided_at       timestamptz,
+  decided_by       uuid,
+  invited_auth_id  uuid,
+  invite_sent_at   timestamptz,
+  notified_at      timestamptz,
+  completed_at     timestamptz
+);
+
+-- One live request per email (pending or approved). A declined or
+-- completed request does not block a fresh request for the same email.
+create unique index if not exists access_requests_one_live_per_email
+  on public.access_requests (lower(email))
+  where status in ('pending', 'approved');
 
 -- Helper: role of the currently signed-in user ------------------------------
 -- Defined AFTER the tables: a SQL-language function is validated against
@@ -167,6 +206,7 @@ begin
       or old.due_date      is distinct from new.due_date
       or old.created_at    is distinct from new.created_at
       or old.created_by    is distinct from new.created_by
+      or old.stock_item_id is distinct from new.stock_item_id
     then
       raise exception 'Sales users may only change an order''s status and notes (price changes are not allowed).';
     end if;
@@ -180,6 +220,89 @@ drop trigger if exists trg_orders_sales_guard on public.orders;
 create trigger trg_orders_sales_guard
   before update on public.orders
   for each row execute function public.orders_sales_guard();
+
+-- Stock fulfilment: picked_up moves cups out of on_hand ----------------------
+-- When an order is marked picked_up, its cups leave the shop (on_hand
+-- drops by the quantity) and the reservation releases at the same time,
+-- so Available stays correct. Leaving picked_up puts the cups back.
+-- Cancelling needs no trigger: the order simply stops reserving.
+-- SECURITY DEFINER so a Sales user marking an order picked_up still
+-- deducts stock (Sales cannot write stock directly).
+create or replace function public.orders_stock_fulfilment()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'insert' then
+    if new.status = 'picked_up' and new.stock_item_id is not null then
+      update public.stock_items
+      set on_hand = greatest(0, on_hand - new.quantity)
+      where id = new.stock_item_id;
+    end if;
+    return new;
+  end if;
+
+  if old.status = 'picked_up'
+    and old.stock_item_id is not null
+    and (new.status is distinct from 'picked_up'
+      or new.stock_item_id is distinct from old.stock_item_id
+      or new.quantity is distinct from old.quantity) then
+    update public.stock_items
+    set on_hand = on_hand + old.quantity
+    where id = old.stock_item_id;
+  end if;
+
+  if new.status = 'picked_up'
+    and new.stock_item_id is not null
+    and (old.status is distinct from 'picked_up'
+      or new.stock_item_id is distinct from old.stock_item_id
+      or new.quantity is distinct from old.quantity) then
+    update public.stock_items
+    set on_hand = greatest(0, on_hand - new.quantity)
+    where id = new.stock_item_id;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_orders_stock_fulfilment on public.orders;
+create trigger trg_orders_stock_fulfilment
+  after insert or update on public.orders
+  for each row execute function public.orders_stock_fulfilment();
+
+-- Stock availability view ----------------------------------------------------
+-- One row per stock item: on_hand, reserved (units claimed by open orders
+-- linked to it) and available (on_hand - reserved). Runs as its owner
+-- (security_invoker = false) so it counts ALL open orders, even for a
+-- Sales user who only sees their own. Only aggregate counts — no order
+-- or customer details — so it leaks nothing.
+create or replace view public.stock_availability as
+select
+  s.id,
+  s.item,
+  s.colour,
+  s.on_hand,
+  coalesce(
+    sum(o.quantity) filter (
+      where o.status in ('quote', 'awaiting_payment', 'paid_ready', 'in_production', 'done')
+    ), 0
+  )::int as reserved,
+  (s.on_hand - coalesce(
+    sum(o.quantity) filter (
+      where o.status in ('quote', 'awaiting_payment', 'paid_ready', 'in_production', 'done')
+    ), 0
+  ))::int as available,
+  s.updated_at
+from public.stock_items s
+left join public.orders o on o.stock_item_id = s.id
+group by s.id, s.item, s.colour, s.on_hand, s.updated_at;
+
+alter view public.stock_availability set (security_invoker = false);
+grant select on public.stock_availability to authenticated;
+grant select on public.stock_availability to service_role;
 
 -- Stock updated_at stamp -----------------------------------------------------
 create or replace function public.touch_updated_at()
@@ -203,6 +326,7 @@ alter table public.orders     enable row level security;
 alter table public.payments   enable row level security;
 alter table public.steps      enable row level security;
 alter table public.stock_items enable row level security;
+alter table public.access_requests enable row level security;
 
 -- No policies are created for the anon role: anonymous users have no access.
 
@@ -241,3 +365,42 @@ create policy payments_sales_insert on public.payments  for insert to authentica
 create policy steps_sales_read      on public.steps     for select to authenticated using (public.current_role() = 'sales' and exists (select 1 from public.orders o where o.id = steps.order_id and o.created_by = auth.uid()));
 create policy steps_sales_insert    on public.steps     for insert to authenticated with check (public.current_role() = 'sales' and done is not true and exists (select 1 from public.orders o where o.id = steps.order_id and o.created_by = auth.uid()));
 create policy stock_sales_read      on public.stock_items for select to authenticated using (public.current_role() = 'sales');
+
+-- ACCESS REQUESTS: who may ask, read, approve. (Full flow + security notes:
+-- supabase/migrations/20261210_access_requests.sql, docs/request-access-design.md)
+-- Anyone (not signed in) may ASK for access, and nothing else. The check
+-- forces a clean pending request: status pending, role Sales or Co-owner
+-- only (never Owner), and none of the decision/invite fields set.
+create policy access_requests_anon_insert on public.access_requests
+  for insert to anon
+  with check (
+    status = 'pending'
+    and requested_role in ('sales', 'co_owner')
+    and approved_role is null
+    and decided_at is null
+    and decided_by is null
+    and invited_auth_id is null
+    and invite_sent_at is null
+    and notified_at is null
+    and completed_at is null
+  );
+-- A signed-in person may read the request that matches their own email,
+-- so the setup screen can show their name and approved role. Matches on
+-- auth.email() (not current_role()), so it works for an invited person
+-- who has no member row yet. Only a live request is readable this way.
+create policy access_requests_self_read on public.access_requests
+  for select to authenticated
+  using (
+    status in ('pending', 'approved')
+    and lower(email) = lower(auth.email())
+  );
+-- Owner: full access (list, approve, decline). The owner is the only
+-- role that may change a request's status.
+create policy access_requests_owner_all on public.access_requests
+  to authenticated
+  using (public.current_role() = 'owner')
+  with check (public.current_role() = 'owner');
+-- Co-owner: may read the list, but may NOT approve or decline.
+create policy access_requests_co_owner_read on public.access_requests
+  for select to authenticated
+  using (public.current_role() = 'co_owner');

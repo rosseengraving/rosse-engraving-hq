@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { isConfigured, supabase } from './lib/supabase'
-import { getMemberByEmail, listMembers, listOrders, listStock } from './lib/data'
+import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listMembers, listOrders, listStock } from './lib/data'
 import { roleLabel } from './lib/format'
 import { useInstallPrompt } from './lib/useInstallPrompt'
 import InstallButton from './components/InstallButton'
@@ -8,10 +8,21 @@ import Auth from './screens/Auth'
 import Help from './screens/Help'
 import Install from './screens/Install'
 import Pipeline from './screens/Pipeline'
+import Setup from './screens/Setup'
 import Stock from './screens/Stock'
 import Turnaround from './screens/Turnaround'
 import Review from './screens/Review'
 import People from './screens/People'
+
+// Read a value out of the URL hash (e.g. #access-request=<id> or
+// #access_token=...&type=invite). The hash is used for both the invite
+// tokens and the deep link to a request.
+const hashParam = (name) => {
+  if (typeof window === 'undefined') return null
+  const hash = window.location.hash || ''
+  const match = hash.match(new RegExp(`(?:[?&#])${name}=([^&#]*)`))
+  return match ? decodeURIComponent(match[1]) : null
+}
 
 const TABS = [
   { id: 'pipeline', label: 'Orders', icon: '▦' },
@@ -36,6 +47,12 @@ export default function App() {
   const [roleWarning, setRoleWarning] = useState(false)
   const [showInstall, setShowInstall] = useState(false) // install help before sign-in
   const [showHelp, setShowHelp] = useState(false) // Ask Knox help before sign-in
+  // Set up your account (invite flow): shown when a signed-in person has
+  // no member row yet but has an approved access request.
+  const [needsSetup, setNeedsSetup] = useState(false)
+  // The request id from the email link (#access-request=<id>), so People
+  // can highlight it for the owner.
+  const [highlightRequestId, setHighlightRequestId] = useState(null)
   const install = useInstallPrompt()
 
   const refresh = useCallback(async () => {
@@ -60,26 +77,54 @@ export default function App() {
       setUser(sessionUser)
       if (sessionUser?.email) {
         try {
-          const m = await getMemberByEmail(sessionUser.email)
+          // Look the member up by auth user id first: a member's sign-in
+          // email can be an internal address (<username>@rosse-hq.local)
+          // while their member email is their real address, so an email
+          // lookup misses them. Fall back to email for older rows.
+          let m = await getMemberByAuthId(sessionUser.id)
+          if (!m) m = await getMemberByEmail(sessionUser.email)
           setMember(m)
           setRoleWarning(!m)
+          // No member row yet: if this person has an approved access
+          // request (they clicked the invite link), send them to Setup
+          // to pick a username and set a password.
+          if (!m) {
+            try {
+              const req = await getAccessRequestForEmail(sessionUser.email)
+              setNeedsSetup(!!req && req.status === 'approved')
+            } catch {
+              setNeedsSetup(false)
+            }
+          } else {
+            setNeedsSetup(false)
+          }
         } catch {
           setMember(null)
           setRoleWarning(true)
+          setNeedsSetup(false)
         }
       } else {
         setMember(null)
         setRoleWarning(false)
+        setNeedsSetup(false)
       }
       if (sessionUser) refresh()
     } catch {
       // Session check failed (e.g. offline) — fall through to the sign-in screen.
       setUser(null)
       setMember(null)
+      setNeedsSetup(false)
     } finally {
       setAuthChecked(true)
     }
   }, [refresh])
+
+  // Deep link from the approval email: #access-request=<id>. Remember it
+  // so People can highlight that request for the owner.
+  useEffect(() => {
+    const id = hashParam('access-request')
+    if (id) setHighlightRequestId(id)
+  }, [])
 
   useEffect(() => {
     if (!isConfigured) {
@@ -113,6 +158,8 @@ export default function App() {
     }
     setUser(null)
     setMember(null)
+    setNeedsSetup(false)
+    setHighlightRequestId(null)
     setTab('pipeline')
   }
 
@@ -192,6 +239,35 @@ export default function App() {
   const visibleTabs = TABS.filter((t) => t.id !== 'install' || !install.installed)
   const effectiveTab = tab === 'install' && install.installed ? 'pipeline' : tab
 
+  // The approval email deep-links to a request (#access-request=<id>).
+  // When the owner opens it, land on the People tab with that request
+  // highlighted.
+  useEffect(() => {
+    if (highlightRequestId && role === 'owner') setTab('people')
+  }, [highlightRequestId, role])
+
+  // Invited person, signed in but not on the team yet: finish setting
+  // up their account (username + password) before anything else.
+  if (user && needsSetup) {
+    return (
+      <div className="app">
+        <header className="topbar">
+          <div className="brand">
+            <img src="./icons/icon-192.png" alt="Rosse Engraving logo" />
+            <h1>Rosse Engraving HQ</h1>
+          </div>
+          <div className="userchip">
+            <span>{user.email}</span>
+            <button className="btn small ghost" onClick={signOut} style={{ minHeight: 44 }}>Sign out</button>
+          </div>
+        </header>
+        <main className="main">
+          <Setup user={user} onSignedIn={loadSession} />
+        </main>
+      </div>
+    )
+  }
+
   return (
     <div className="app">
       <header className="topbar">
@@ -217,11 +293,11 @@ export default function App() {
         {error && <p className="error">{error}</p>}
         {loading && orders.length === 0 && !error && <p className="loading">Loading orders…</p>}
 
-        {effectiveTab === 'pipeline' && <Pipeline orders={orders} role={role} refresh={refresh} />}
+        {effectiveTab === 'pipeline' && <Pipeline orders={orders} stock={stock} role={role} refresh={refresh} />}
         {effectiveTab === 'stock' && <Stock stock={stock} role={role} refresh={refresh} />}
         {effectiveTab === 'check' && <Turnaround stock={stock} orders={orders} role={role} />}
         {effectiveTab === 'review' && <Review orders={orders} />}
-        {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} />}
+        {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} highlightRequestId={highlightRequestId} />}
         {effectiveTab === 'help' && <Help />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('pipeline')} />}
       </main>

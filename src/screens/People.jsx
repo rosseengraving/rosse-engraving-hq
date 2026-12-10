@@ -1,15 +1,39 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { canManagePeople, ROLES, roleLabel } from '../lib/format'
-import { addMember, removeMember } from '../lib/data'
+import { approveAccessRequest, declineAccessRequest, invitePerson, listAccessRequests, removeMember } from '../lib/data'
 import { Field, Notice } from '../components/ui'
+import { shortDate } from '../lib/format'
 
-export default function People({ members, role, refresh, currentEmail }) {
+export default function People({ members, role, refresh, currentEmail, highlightRequestId }) {
   const owner = canManagePeople(role)
   const [showForm, setShowForm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmId, setConfirmId] = useState(null)
+  const [requests, setRequests] = useState([])
+  const [requestsError, setRequestsError] = useState('')
+
+  // Pending access requests — owner and co-owner only. Sales cannot
+  // read this table at all (RLS), so it is only loaded for those roles.
+  const loadRequests = async () => {
+    if (role !== 'owner' && role !== 'co_owner') {
+      setRequests([])
+      return
+    }
+    try {
+      setRequests(await listAccessRequests())
+      setRequestsError('')
+    } catch (e) {
+      setRequests([])
+      setRequestsError(e.message || 'Could not load access requests.')
+    }
+  }
+
+  useEffect(() => { loadRequests() }, [role])
+  // When Landon opens the app from the email link, the request id in
+  // the link is highlighted — reload the list so it is there to see.
+  useEffect(() => { if (highlightRequestId) loadRequests() }, [highlightRequestId])
 
   const run = async (fn) => {
     setBusy(true)
@@ -48,6 +72,16 @@ export default function People({ members, role, refresh, currentEmail }) {
           The owner manages this list.
         </p>
       </div>
+
+      {(role === 'owner' || role === 'co_owner') && (
+        <AccessRequests
+          requests={requests}
+          owner={owner}
+          highlightId={highlightRequestId}
+          onChanged={async () => { await loadRequests(); await refresh() }}
+        />
+      )}
+      {requestsError && <p className="error">{requestsError}</p>}
 
       {!owner && (
         <Notice>
@@ -96,7 +130,7 @@ export default function People({ members, role, refresh, currentEmail }) {
       {owner && (
         <div className="mt">
           <button className="btn primary block" onClick={() => setShowForm((v) => !v)}>
-            {showForm ? 'Close add-person form' : '+ Add person'}
+            {showForm ? 'Close invite form' : '+ Invite person'}
           </button>
           {showForm && (
             <AddPersonForm
@@ -104,7 +138,7 @@ export default function People({ members, role, refresh, currentEmail }) {
               onCancel={() => setShowForm(false)}
               onSubmit={(values) =>
                 run(async () => {
-                  await addMember(values)
+                  await invitePerson(values)
                   setShowForm(false)
                 })
               }
@@ -114,6 +148,140 @@ export default function People({ members, role, refresh, currentEmail }) {
       )}
 
       <PasskeySecurity />
+    </div>
+  )
+}
+
+// People who asked to join the team and are waiting on the owner.
+// Only the owner can approve or decline. Approving sends the person
+// an invite email to set up their own username and password — the
+// owner never sees or sets their password. Declining sends no email;
+// the person simply never gets a setup link.
+function AccessRequests({ requests, owner, highlightId, onChanged }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [approveId, setApproveId] = useState(null)
+  const [approveRole, setApproveRole] = useState('sales')
+  const [declineId, setDeclineId] = useState(null)
+
+  const pending = requests.filter((r) => r.status === 'pending')
+  const decided = requests.filter((r) => r.status !== 'pending')
+
+  const approve = async (req) => {
+    setError('')
+    setNotice('')
+    setBusy(true)
+    try {
+      await approveAccessRequest(req.id, approveRole)
+      setApproveId(null)
+      setNotice(`Invite sent to ${req.email}. They get an email to set up their own username and password.`)
+      await onChanged()
+    } catch (e) {
+      setError(e.message || 'Could not send the invite. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const decline = async (req) => {
+    setError('')
+    setNotice('')
+    setBusy(true)
+    try {
+      await declineAccessRequest(req.id)
+      setDeclineId(null)
+      await onChanged()
+    } catch (e) {
+      setError(e.message || 'Could not decline the request. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card mt">
+      <h3>Access requests</h3>
+      {error && <p className="error">{error}</p>}
+      {notice && <p style={{ color: 'var(--accent)', fontSize: 14, margin: '8px 0' }}>{notice}</p>}
+
+      {pending.length === 0 && decided.length === 0 && (
+        <p className="empty">No one has asked for access.</p>
+      )}
+
+      {pending.length === 0 && decided.length > 0 && (
+        <p className="empty">No requests waiting — see below for past requests.</p>
+      )}
+
+      {pending.map((req) => {
+        const highlighted = highlightId && req.id === highlightId
+        return (
+          <div
+            key={req.id}
+            style={{
+              borderTop: '1px solid var(--border)',
+              paddingTop: 12,
+              marginTop: 12,
+              ...(highlighted ? { background: 'var(--surface-muted)', borderRadius: 8, padding: 12 } : {}),
+            }}
+          >
+            <div className="row-top">
+              <span className="name">{req.name}</span>
+              <span className="pill">Pending</span>
+            </div>
+            <div className="row-sub">{req.email}</div>
+            <div className="row-sub">
+              Asked for {roleLabel(req.requestedRole)} · {shortDate(req.requestedAt)}
+            </div>
+            {owner && approveId === req.id ? (
+              <div style={{ marginTop: 12 }}>
+                <Field label="Role to give them">
+                  <select className="input" value={approveRole} onChange={(e) => setApproveRole(e.target.value)}>
+                    {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                  </select>
+                </Field>
+                <div className="btnrow">
+                  <button className="btn ghost small" disabled={busy} onClick={() => setApproveId(null)}>Cancel</button>
+                  <button className="btn primary small" disabled={busy} onClick={() => approve(req)}>
+                    {busy ? 'Sending invite…' : 'Approve and send invite'}
+                  </button>
+                </div>
+              </div>
+            ) : owner && declineId === req.id ? (
+              <div className="btnrow" style={{ marginTop: 12 }}>
+                <button className="btn ghost small" disabled={busy} onClick={() => setDeclineId(null)}>Keep</button>
+                <button className="btn danger small" disabled={busy} onClick={() => decline(req)}>
+                  Yes, decline
+                </button>
+              </div>
+            ) : owner ? (
+              <div className="btnrow" style={{ marginTop: 12 }}>
+                <button className="btn danger small" disabled={busy} onClick={() => setDeclineId(req.id)}>Decline</button>
+                <button
+                  className="btn primary small"
+                  disabled={busy}
+                  onClick={() => { setApproveRole(req.requestedRole); setApproveId(req.id) }}
+                >
+                  Approve…
+                </button>
+              </div>
+            ) : (
+              <p className="row-sub" style={{ marginTop: 8 }}>Only the owner can approve or decline.</p>
+            )}
+          </div>
+        )
+      })}
+
+      {decided.length > 0 && (
+        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, marginTop: 12 }}>
+          <h3 style={{ margin: '0 0 8px' }}>Past requests</h3>
+          {decided.map((req) => (
+            <div key={req.id} className="row-sub" style={{ marginTop: 6 }}>
+              {req.name} · {req.email} · {req.status === 'approved' ? `Approved as ${roleLabel(req.approvedRole || 'sales')}` : req.status === 'completed' ? 'Set up — on the team' : 'Declined'} · {shortDate(req.requestedAt)}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -313,10 +481,11 @@ function AddPersonForm({ onSubmit, onCancel, busy }) {
       className="card mt"
       onSubmit={(e) => { e.preventDefault(); onSubmit({ email, name, role }) }}
     >
-      <h2>Add person</h2>
+      <h2>Invite person</h2>
       <p className="mt" style={{ fontSize: 14 }}>
-        They sign in with a username and password Landon gives them. The email
-        here is just so you have their contact details on the team list.
+        They get an email to set up their own username and password. You never
+        see or set their password. They can also ask for access themselves
+        from the sign-in screen, and you approve them here.
       </p>
       <Field label="Email">
         <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
@@ -340,7 +509,7 @@ function AddPersonForm({ onSubmit, onCancel, busy }) {
       </Field>
       <div className="btnrow">
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Add person'}</button>
+        <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Sending invite…' : 'Send invite'}</button>
       </div>
     </form>
   )

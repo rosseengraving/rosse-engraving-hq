@@ -22,11 +22,12 @@
 //   owner    — everything.
 //
 // Row mapping converts snake_case columns to the camelCase shapes the UI uses:
-//   order { id, createdBy, customerName, itemDescription, quantity, totalCad, status,
-//           dueDate, notes, createdAt, updatedAt, amountPaidCad, balanceCad,
+//   order { id, createdBy, customerName, itemDescription, stockItemId, quantity,
+//           totalCad, status, dueDate, notes, createdAt, updatedAt, amountPaidCad,
+//           balanceCad,
 //           payments: [{id, amountCad, method, note, paidAt}],
 //           steps: [{id, label, done, sortOrder}] }
-//   stock { id, item, colour, onHand, updatedAt }
+//   stock { id, item, colour, onHand, reserved, available, updatedAt }
 //   member { id, email, name, role }
 //
 // Server-side row level security in Supabase is the real enforcement for
@@ -45,6 +46,7 @@ const mapOrder = (row, payments = [], steps = []) => {
     createdBy: row.created_by || null,
     customerName: row.customer_name,
     itemDescription: row.item_description,
+    stockItemId: row.stock_item_id || null,
     quantity: row.quantity,
     totalCad: total,
     status: row.status,
@@ -73,12 +75,21 @@ const mapStock = (row) => ({
   item: row.item,
   colour: row.colour,
   onHand: Number(row.on_hand),
+  // From the stock_availability view. When the view is not there yet
+  // (fallback read of stock_items), these default to "nothing reserved".
+  reserved: row.reserved === undefined || row.reserved === null ? 0 : Number(row.reserved),
+  available:
+    row.available === undefined || row.available === null
+      ? Number(row.on_hand)
+      : Number(row.available),
   updatedAt: row.updated_at
 })
 
 const mapMember = (row) => ({
   id: row.id,
   email: row.email,
+  username: row.username || null,
+  authId: row.auth_id || null,
   name: row.name,
   role: row.role
 })
@@ -90,6 +101,22 @@ export async function getMemberByEmail(email) {
     .from('members')
     .select('*')
     .ilike('email', email)
+    .maybeSingle()
+  if (error) throw error
+  return data ? mapMember(data) : null
+}
+
+// Look a member up by their Supabase auth user id. This is the reliable
+// lookup: a member's sign-in email can be an internal address
+// (<username>@rosse-hq.local) while their member email is their real
+// address, so an email lookup misses them. Prefer this over
+// getMemberByEmail when the auth user id is known.
+export async function getMemberByAuthId(authId) {
+  if (!authId) return null
+  const { data, error } = await supabase
+    .from('members')
+    .select('*')
+    .eq('auth_id', authId)
     .maybeSingle()
   if (error) throw error
   return data ? mapMember(data) : null
@@ -119,6 +146,161 @@ export async function removeMember(id) {
   if (error) throw error
 }
 
+// ---------- access requests ----------
+//
+// The request-access flow (see docs/request-access-design.md):
+//   1. A visitor asks for access (requestAccess, anonymous). The row is
+//      just a request — it grants nothing.
+//   2. Landon is emailed (notify, via the access-requests Edge Function).
+//   3. The owner approves in People (approveAccessRequest, Edge Function
+//      sends the Supabase invite email) or declines (declineAccessRequest,
+//      plain DB update, no email).
+//   4. The invitee clicks the invite link and finishes setup on the
+//      Setup screen (completeAccessSetup, Edge Function creates their
+//      member row and moves their sign-in email to <username>@rosse-hq.local).
+//
+// The Edge Function is the only part that uses the service key (to send
+// email and to invite). It is never in the app bundle. If it is not
+// deployed yet, requestAccess still saves the request (Landon sees it in
+// People) and reports that the email could not be sent.
+
+// Username rules, mirroring supabase/functions/access-requests/lib.ts.
+// Keep the two in sync: a username maps to <username>@rosse-hq.local.
+export const isValidUsername = (username) =>
+  /^[a-z0-9_]{3,20}$/.test((username || '').trim().toLowerCase())
+
+const ACCESS_FUNCTION = 'access-requests'
+
+async function invokeAccessFunction(body) {
+  const { data, error } = await supabase.functions.invoke(ACCESS_FUNCTION, { body })
+  if (error) throw error
+  return data || {}
+}
+
+const mapAccessRequest = (row) => ({
+  id: row.id,
+  name: row.name,
+  email: row.email,
+  requestedRole: row.requested_role,
+  approvedRole: row.approved_role || null,
+  status: row.status,
+  requestedAt: row.requested_at,
+  decidedAt: row.decided_at || null,
+  inviteSentAt: row.invite_sent_at || null,
+  completedAt: row.completed_at || null
+})
+
+export async function requestAccess({ name, email, requestedRole }) {
+  const cleanName = (name || '').trim()
+  const cleanEmail = (email || '').trim().toLowerCase()
+  const role = requestedRole === 'co_owner' ? 'co_owner' : 'sales'
+  if (!cleanName) throw new Error('Enter your name.')
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) throw new Error('Enter a valid email address.')
+  const { data, error } = await supabase
+    .from('access_requests')
+    .insert({ name: cleanName, email: cleanEmail, requested_role: role })
+    .select()
+    .single()
+  if (error) {
+    // One live request per email. A duplicate is not an error to the
+    // visitor — they already asked, and Landon will get to it.
+    if (error.code === '23505') {
+      const err = new Error('ALREADY_REQUESTED')
+      err.code = 'ALREADY_REQUESTED'
+      throw err
+    }
+    throw error
+  }
+  const request = mapAccessRequest(data)
+  // Tell Landon by email. Best-effort: the request is saved either way
+  // and shows in People, so a failed email is a warning, not a failure.
+  let emailSent = false
+  try {
+    const result = await invokeAccessFunction({ action: 'notify', requestId: request.id })
+    emailSent = result?.ok === true
+  } catch {
+    emailSent = false
+  }
+  return { request, emailSent }
+}
+
+export async function listAccessRequests() {
+  const { data, error } = await supabase
+    .from('access_requests')
+    .select('*')
+    .order('requested_at', { ascending: false })
+  if (error) throw error
+  return (data || []).map(mapAccessRequest)
+}
+
+// The signed-in person's own live request (pending or approved), for
+// the Setup screen. Returns null when there is none.
+export async function getAccessRequestForEmail(email) {
+  if (!email) return null
+  const { data, error } = await supabase
+    .from('access_requests')
+    .select('*')
+    .ilike('email', email)
+    .in('status', ['pending', 'approved'])
+    .order('requested_at', { ascending: false })
+    .maybeSingle()
+  if (error) throw error
+  return data ? mapAccessRequest(data) : null
+}
+
+// Owner only. Invite a person directly, without them having to request
+// first: creates a pending access request for them, then approves it,
+// which sends the invite email. They set up their own username and
+// password from the invite link, exactly as if they had requested access.
+export async function invitePerson({ name, email, role }) {
+  const cleanName = (name || '').trim()
+  const cleanEmail = (email || '').trim().toLowerCase()
+  const finalRole = ['owner', 'co_owner', 'sales'].includes(role) ? role : 'sales'
+  if (!cleanName) throw new Error('Enter their name.')
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) throw new Error('Enter a valid email address.')
+  const { data, error } = await supabase
+    .from('access_requests')
+    .insert({ name: cleanName, email: cleanEmail, requested_role: finalRole })
+    .select()
+    .single()
+  if (error) {
+    if (error.code === '23505') throw new Error('That email already has a live access request.')
+    throw error
+  }
+  const request = mapAccessRequest(data)
+  await approveAccessRequest(request.id, finalRole)
+  return request
+}
+
+// Owner only. Sends the invite email and marks the request approved.
+export async function approveAccessRequest(requestId, role) {
+  const result = await invokeAccessFunction({ action: 'approve', requestId, role })
+  if (result?.error) throw new Error(result.error)
+  return result
+}
+
+// Owner only. No email is sent — the requester simply never gets a setup link.
+export async function declineAccessRequest(id) {
+  const { error } = await supabase
+    .from('access_requests')
+    .update({ status: 'declined', decided_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('status', 'pending')
+  if (error) throw error
+}
+
+// The invitee's final step, from the Setup screen. Creates their member
+// row and moves their sign-in email to <username>@rosse-hq.local. The
+// caller must already have set their password with updateUser.
+export async function completeAccessSetup(username) {
+  if (!isValidUsername(username)) {
+    throw new Error('Pick a username with 3 to 20 letters, numbers or underscores.')
+  }
+  const result = await invokeAccessFunction({ action: 'complete', username: username.trim().toLowerCase() })
+  if (result?.error) throw new Error(result.error)
+  return result
+}
+
 // ---------- orders ----------
 
 export async function listOrders() {
@@ -140,7 +322,7 @@ export async function listOrders() {
   )
 }
 
-export async function createOrder({ customerName, itemDescription, quantity, totalCad, dueDate, notes }) {
+export async function createOrder({ customerName, itemDescription, stockItemId, quantity, totalCad, dueDate, notes }) {
   if (!(Number(quantity) >= 1)) throw new Error('Quantity must be at least 1.')
   if (totalCad !== '' && totalCad !== null && totalCad !== undefined && Number(totalCad) < 0)
     throw new Error('Total cannot be less than $0.')
@@ -161,6 +343,11 @@ export async function createOrder({ customerName, itemDescription, quantity, tot
       ...(createdBy ? { created_by: createdBy } : {}),
       customer_name: customerName.trim(),
       item_description: itemDescription.trim(),
+      // Which blank this order is for. Optional — null means the order
+      // is not tied to a stock item and reserves nothing. Picking one
+      // reserves that many units from Available until the order is
+      // picked up or cancelled.
+      stock_item_id: stockItemId ? Number(stockItemId) : null,
       quantity: Number(quantity),
       total_cad: totalCad === '' || totalCad === null ? null : Number(totalCad),
       status: 'quote',
@@ -177,6 +364,8 @@ export async function updateOrder(id, fields) {
   const patch = {}
   if (fields.customerName !== undefined) patch.customer_name = fields.customerName.trim()
   if (fields.itemDescription !== undefined) patch.item_description = fields.itemDescription.trim()
+  if (fields.stockItemId !== undefined)
+    patch.stock_item_id = fields.stockItemId ? Number(fields.stockItemId) : null
   if (fields.quantity !== undefined) patch.quantity = Number(fields.quantity)
   if (fields.totalCad !== undefined)
     patch.total_cad = fields.totalCad === '' || fields.totalCad === null ? null : Number(fields.totalCad)
@@ -242,13 +431,24 @@ export async function deleteStep(id) {
 // ---------- stock ----------
 
 export async function listStock() {
+  // Read the availability view: it counts reservations from ALL open
+  // orders (the view runs as its owner, so a Sales user still sees the
+  // true Available even though they only see their own orders). If the
+  // view is not there yet (migration not applied), fall back to the raw
+  // stock table with nothing reserved, so the app still loads.
   const { data, error } = await supabase
+    .from('stock_availability')
+    .select('*')
+    .order('item', { ascending: true })
+    .order('colour', { ascending: true })
+  if (!error) return (data || []).map(mapStock)
+  const fallback = await supabase
     .from('stock_items')
     .select('*')
     .order('item', { ascending: true })
     .order('colour', { ascending: true })
-  if (error) throw error
-  return (data || []).map(mapStock)
+  if (fallback.error) throw fallback.error
+  return (fallback.data || []).map(mapStock)
 }
 
 export async function setStockCount(id, onHand) {
