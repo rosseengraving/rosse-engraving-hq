@@ -196,11 +196,14 @@ export async function requestAccess({ name, email, requestedRole }) {
   const role = requestedRole === 'co_owner' ? 'co_owner' : 'sales'
   if (!cleanName) throw new Error('Enter your name.')
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) throw new Error('Enter a valid email address.')
-  const { data, error } = await supabase
+  // Insert only — no .select() back. Anon has no SELECT policy on this
+  // table (by design, so nobody can list other people's requests), and
+  // PostgREST's INSERT ... RETURNING would need one. The row is saved;
+  // notify finds it by email (the unique index allows one live request
+  // per email).
+  const { error } = await supabase
     .from('access_requests')
     .insert({ name: cleanName, email: cleanEmail, requested_role: role })
-    .select()
-    .single()
   if (error) {
     // One live request per email. A duplicate is not an error to the
     // visitor — they already asked, and Landon will get to it.
@@ -211,17 +214,16 @@ export async function requestAccess({ name, email, requestedRole }) {
     }
     throw error
   }
-  const request = mapAccessRequest(data)
   // Tell Landon by email. Best-effort: the request is saved either way
   // and shows in People, so a failed email is a warning, not a failure.
   let emailSent = false
   try {
-    const result = await invokeAccessFunction({ action: 'notify', requestId: request.id })
+    const result = await invokeAccessFunction({ action: 'notify', email: cleanEmail })
     emailSent = result?.ok === true
   } catch {
     emailSent = false
   }
-  return { request, emailSent }
+  return { request: { name: cleanName, email: cleanEmail, requestedRole: role }, emailSent }
 }
 
 export async function listAccessRequests() {

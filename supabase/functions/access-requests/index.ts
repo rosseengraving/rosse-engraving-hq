@@ -128,7 +128,10 @@ async function isOwner(admin: ReturnType<typeof adminClient>, authId: string): P
 // notified_at). Called by the app right after the anonymous insert.
 async function handleNotify(req: Request, body: Record<string, unknown>) {
   const requestId = typeof body.requestId === 'string' ? body.requestId : ''
-  if (!requestId) return jsonResponse(req, 400, { error: 'requestId is required.' })
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+  if (!requestId && !email) {
+    return jsonResponse(req, 400, { error: 'requestId or email is required.' })
+  }
   // Email is best-effort: when no Resend key is set (e.g. the owner has
   // not added one yet), the request is still saved and the owner sees it
   // in People. Return success so the app does not show an error.
@@ -136,12 +139,28 @@ async function handleNotify(req: Request, body: Record<string, unknown>) {
     return jsonResponse(req, 200, { ok: true, emailSkipped: true })
   }
   const admin = adminClient()
-  const { data: request, error } = await admin
-    .from('access_requests')
-    .select('id, name, email, requested_role, requested_at, status, notified_at')
-    .eq('id', requestId)
-    .maybeSingle()
-  if (error || !request) return jsonResponse(req, 404, { error: 'Request not found.' })
+  // The app inserts anonymously and does not select the row back (anon
+  // has no SELECT policy on this table, by design), so it calls notify
+  // with the requester's email. Look the pending request up by email;
+  // the unique index guarantees at most one live request per email.
+  let request: Record<string, unknown> | null = null
+  if (requestId) {
+    const byId = await admin
+      .from('access_requests')
+      .select('id, name, email, requested_role, requested_at, status, notified_at')
+      .eq('id', requestId)
+      .maybeSingle()
+    if (!byId.error && byId.data) request = byId.data as Record<string, unknown>
+  } else if (email) {
+    const byEmail = await admin
+      .from('access_requests')
+      .select('id, name, email, requested_role, requested_at, status, notified_at')
+      .ilike('email', email)
+      .eq('status', 'pending')
+      .maybeSingle()
+    if (!byEmail.error && byEmail.data) request = byEmail.data as Record<string, unknown>
+  }
+  if (!request) return jsonResponse(req, 404, { error: 'Request not found.' })
   if (request.status !== 'pending') {
     return jsonResponse(req, 200, { ok: true, alreadySent: true })
   }
@@ -181,7 +200,7 @@ async function handleNotify(req: Request, body: Record<string, unknown>) {
   await admin
     .from('access_requests')
     .update({ notified_at: new Date().toISOString() })
-    .eq('id', requestId)
+    .eq('id', request.id as string)
   return jsonResponse(req, 200, { ok: true })
 }
 
