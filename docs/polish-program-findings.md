@@ -85,13 +85,24 @@ Gaps found (ordered by severity):
 ### Fixes queued for the fixes phase (from the security pass + Help build)
 - Clear the service-worker `supabase-api` cache on sign-out (business
   data can linger in Cache Storage after sign-out on a shared device).
+  FIXED Dec 10: signOut() now deletes the `supabase-api` cache
+  (best-effort, sign-out proceeds even if it fails).
 - App.jsx: do not default an unknown signed-in user to role `sales` in
   the UI — show "Not on team" instead (server already denies them).
+  FIXED Dec 10: role is now `member?.role || null`; the header shows
+  "Not on team" when there is no member row. A null role gets no
+  permissions (every canX check is false for null).
 - People.jsx: remove the stale "email me a sign-in link" wording in the
   Add Person form (no magic link under username + password sign-in).
   FIXED Dec 10 (committed with the passkey work): the form now says
   they sign in with a username and password Landon gives them, and the
   email is just contact details.
+- People.jsx wording for the Sales view (isolation builder flag):
+  header said "Everyone who can sign in to this app" while a Sales
+  user sees only themselves; "What Sales can do" said "view orders"
+  (now only their own). FIXED Dec 10: header now says "Your sign-in
+  details." for Sales, and the card says "view their own orders and
+  stock".
 - NEW GAP (found while fixing the stale text): the Add Person flow only
   inserts { email, name, role } — no username and no linked auth
   account. A person added this way cannot sign in at all until their
@@ -117,9 +128,37 @@ Gaps found (ordered by severity):
   LOYORTY material is "NOT ordered yet" though it was ordered Dec 7 as
   BC-7957). Flag for Landon; do not silently rewrite history.
 
-## Phase 4 — Re-test (after fixes)
+## Phase 4 — Re-test (after fixes) — DONE Dec 10, 2026
 
-(Results go here.)
+Rebuilt + re-tested the final dev build on phone (360x800) and PC
+(1280x800) with the Selenium + Firefox rig:
+- Sign-in screen: loads ~2.5s both viewports, renders cleanly —
+  passkey button on top, username + password fallback below, no
+  layout breaks, no overflow. Screenshots: /tmp/pwa-shots/
+  phone-signin.png, pc-signin.png.
+- Ask Knox Help: works on phone + PC — "How do I add an order?"
+  and "Can we do this job?" answered correctly, fallback shows.
+  Screenshots: phone-help.png, phone-help-answered.png,
+  pc-help-answered.png, pc-help-fallback.png.
+- Privacy re-check: signed-out load contacts zero external hosts
+  (only the app origin), no data-leak words in the signed-out body,
+  wrong username/password fails cleanly with the generic error and
+  stays on the sign-in screen, no localStorage keys.
+- Build artifacts verified: noindex in dist/index.html, robots.txt
+  disallows all, manifest valid (standalone, Rosse theme), sw.js +
+  registerSW.js present. Only JWT in the built JS is the public anon
+  key (role "anon"); no service_role key.
+- ONE NEW POLISH FIX found during the re-test: an h2 section heading
+  had no bottom margin, so "OR SIGN IN WITH YOUR USERNAME AND
+  PASSWORD" touched the card below it on PC. Fixed: h2 now has
+  margin-bottom 10px (index.css). Rebuilt + re-screenshotted — the
+  gap is now clean on PC.
+- NOT testable in this environment (needs a real sign-in / real
+  device): the signed-in screens (Pipeline, Stock, Turnaround,
+  Review, People as owner/sales), the cache-clear-on-sign-out
+  behaviour, the "Not on team" label, passkey enrollment/sign-in on
+  iPhone Face ID / Android fingerprint, RLS after a passkey sign-in,
+  and the Sales-account isolation test. All flagged as parent steps.
 
 ## Open items needing Landon's decision / permission
 
