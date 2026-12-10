@@ -176,13 +176,27 @@ Gaps found (ordered by severity):
   can do" card says "Sales can add orders, view orders and stock" —
   "view orders" is now wrong for Sales (only their own orders).
   Both need rewording for the Sales view.
-- STOCK SHEET SYNC (bidirectional): "Estimate Sheet & Stock" .xlsx in
-  Drive (file ID 1iF-u7YBu_hblzNhXkXcbBwGNXb7TlB-6), "Materials Inventory"
-  tab. App stock is tumblers by colour only; the sheet tracks all
-  materials. Research + design + sync job in progress. Mapping must handle
-  the granularity mismatch (sheet "Cups / Tumblers" total = sum of the
-  app's tumbler colours; app should show the full materials list).
-  Credentials for Google API access are a parent/Landon step. Do not
+- STOCK SHEET SYNC (bidirectional): DONE — design + job committed Dec
+  10 (commit 1fefd10). "Estimate Sheet & Stock" .xlsx in Drive (file ID
+  1iF-u7YBu_hblzNhXkXcbBwGNXb7TlB-6), "Materials Inventory" tab (6 rows:
+  Business Card Blanks 100, Slate Coasters 29, Cups / Tumblers 30, Key
+  Chain Blanks 19 REORDER, Pen Blanks 8, Coaster holder 3 REORDER).
+  KEY FINDING: the sheet is an .xlsx, not a native Google Sheet — the
+  Sheets API refuses it outright. Step zero is a one-time conversion
+  to a native Sheet (original untouched, then archived). Then a
+  scheduled GitHub Actions job every 15 min runs a zero-dependency
+  Node script (scripts/stock-sync/sync.mjs) comparing the Sheet
+  (B4:L17) + Supabase stock_items against a stock_sync_state baseline
+  table, applying one-sided changes only. Tumblers: sheet total = sum
+  of app colours; sheet→app tumbler changes are flagged, never
+  guessed/split. Conflicts: nothing written to either side until a
+  human makes one side match. Deletes never synced. Credentials from
+  env vars / Actions secrets only. 19/19 offline tests pass. Live
+  end-to-end testing still needs (parent steps): the converted Sheet,
+  a Google service account (Editor on the Sheet), the Supabase
+  service key in Actions secrets, the baseline migration applied,
+  and the sheet (30) vs app (31) tumbler mismatch settled by hand
+  (app is newer — set the sheet to 31) before --init-baseline. Do not
   change the sheet's format or tabs.
 
 ## Phase 1 — Test rig (DONE Dec 10, 2026)

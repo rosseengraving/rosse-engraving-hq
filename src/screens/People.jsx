@@ -28,13 +28,17 @@ export default function People({ members, role, refresh, currentEmail }) {
     <div>
       <div className="screen-head">
         <h1>People</h1>
-        <p>Everyone who can sign in to this app, and what they can do.</p>
+        <p>
+          {role === 'sales'
+            ? 'Your sign-in details.'
+            : 'Everyone who can sign in to this app, and what they can do.'}
+        </p>
       </div>
 
       <div className="card">
         <h3>What Sales can do</h3>
         <p style={{ margin: '8px 0 0' }}>
-          Sales can add orders, view orders and stock, record payments, add
+          Sales can add orders, view their own orders and stock, record payments, add
           production steps, and change an order&apos;s status and notes.
           Sales <b style={{ color: '#fff' }}>cannot</b> delete orders, change prices,
           or tick off production steps.

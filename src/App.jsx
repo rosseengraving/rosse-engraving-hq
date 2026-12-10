@@ -104,6 +104,13 @@ export default function App() {
 
   const signOut = async () => {
     await supabase.auth.signOut()
+    // Clear any cached Supabase API responses so business data does not
+    // linger in Cache Storage after sign-out (e.g. on a shared device).
+    try {
+      if ('caches' in window) await caches.delete('supabase-api')
+    } catch {
+      // Cache clearing is best-effort; sign-out still proceeds.
+    }
     setUser(null)
     setMember(null)
     setTab('pipeline')
@@ -177,7 +184,10 @@ export default function App() {
     )
   }
 
-  const role = member?.role || 'sales'
+  // A signed-in user with no member row is not on the team — do not
+  // default them to Sales. They get no permissions (every canX check
+  // is false for a null role) and the header shows "Not on team".
+  const role = member?.role || null
   // Once installed, the Install tab hides itself — nothing left to install.
   const visibleTabs = TABS.filter((t) => t.id !== 'install' || !install.installed)
   const effectiveTab = tab === 'install' && install.installed ? 'pipeline' : tab
@@ -191,7 +201,7 @@ export default function App() {
         </div>
         <div className="userchip">
           <span>
-            {member?.name || user.email} · {roleLabel(role)}
+            {member?.name || user.email} · {role ? roleLabel(role) : 'Not on team'}
           </span>
           <button className="btn small ghost" onClick={signOut} style={{ minHeight: 44 }}>Sign out</button>
         </div>
