@@ -1,0 +1,174 @@
+# Rosse Engraving HQ — Week-long polish program: findings & fixes
+
+Working notes for the dev-branch polish program (Dec 10, 2026). Do not
+publish. The live site is main; everything here is dev/sandbox until the
+final version is approved.
+
+## Phase 1 — Test rig (DONE Dec 10, 2026)
+
+- Full Android emulator is NOT feasible on this machine: no /dev/kvm, no
+  Android SDK, no adb/emulator. Not pursued.
+- Playwright cannot download a browser here: the CDNs it uses are blocked
+  (playwright.azureedge.net unreachable, storage.googleapis.com returns 403).
+- The machine's built-in Chromium (/opt/meta-chromium/chrome, "Muse Browser")
+  will NOT launch standalone: it requires a Hatch WebGL domain policy and
+  exits with code 13 under Playwright.
+- WORKING RIG: Selenium WebDriver + stock Firefox 162 (downloaded from
+  Mozilla) + geckodriver 0.36.0 (from GitHub releases). Lives in
+  ~/workspace/rosse-engraving-pwa-tests/ (browsers/firefox/, geckodriver,
+  smoke-selenium.cjs). Phone viewport 360x800 with a Pixel mobile user
+  agent; PC viewport 1280x800. Screenshots to /tmp/pwa-shots/.
+- Limitation: geckodriver does not expose the browser console log
+  ("HTTP method not allowed"), so console errors are captured by injecting
+  a JS error collector into the page instead. Firefox also has no
+  beforeinstallprompt, so the one-tap install prompt can only be verified
+  in a real Chrome — manifest, service worker, and icons are verified here.
+- Local preview server: `npm run build` then `npx vite preview --port 4173`
+  in the repo; app at http://127.0.0.1:4173/rosse-engraving-hq/.
+
+## Phase 2 — Stress-test findings
+
+(Findings go here as testing runs. Format: [severity] screen — what happens.)
+
+### Sign-in screen (verified Dec 10, 2026, phone + PC)
+- Renders cleanly on phone (360px) and PC (1280px). Username + password
+  flow shows correctly: "Use the username and password Landon gave you."
+  No console errors on load. Load ~2.5s including browser start.
+
+### Security pass (DONE Dec 10, 2026 — read-only, no code changed)
+All 6 items PASS: anonymous API blocked on every table (401, no GRANT
+for anon); wrong username/password fails cleanly with a plain error and
+no session; no secret in repo/dist/history (only JWT present is the public
+anon key in the built JS); noindex + robots.txt ship in the build AND are
+already live on the main site; RLS policies read correctly for every
+table; signed-out load contacts zero external hosts (Supabase only, and
+only after sign-in).
+Gaps found (ordered by severity):
+1. HIGH — Real customer/order data in the PUBLIC GitHub repo:
+   supabase/seed-data.json + seed.sql contain 22 real customer names,
+   order items, totals, and real customer email addresses. Anyone cloning
+   the repo gets the customer list. FIX IN PROGRESS: the isolation
+   subagent is anonymising the seed as part of its seed update. Note:
+   the real data remains in git history (old commits); fully purging it
+   needs a history rewrite + force-push, a parent decision.
+2. MEDIUM (unproven) — Live RLS-on state and sales/owner enforcement
+   not verified by a live signed-in probe (anon 401s come from missing
+   GRANTs, which would block anon even if RLS were off). Needs a signed-in
+   check. Flagged for the parent.
+3. LOW — Service worker caches Supabase API responses (NetworkFirst
+   `supabase-api` cache). Business data can linger in Cache Storage after
+   sign-out until evicted. Fix planned: clear that cache on sign-out.
+4. LOW — App.jsx defaults an unknown signed-in user to role `sales` in
+   the UI (server still denies them; cosmetic but misleading). Fix planned:
+   show "Not on team" instead of a role label when there is no member row.
+5. INFO — Anon 401 bodies name the tables (trivial; names are already
+   public in schema.sql).
+
+## Phase 3 — Fixes & polish
+
+### Ask Knox Help feature (DONE Dec 10, 2026, commit 9db8b59)
+- Built: src/lib/helpKB.js (25 entries, keyword matcher + fallback),
+  src/screens/Help.jsx (chat UI, suggestion chips), App.jsx (Help tab +
+  pre-sign-in "Need help? Ask Knox"), index.css (chat styles).
+- Verified on phone (360px) + PC (1280px) with screenshots; 30 test
+  questions all matched or fell back correctly. No layout issues.
+- Fixes made during build: contractions breaking matching ("can't"),
+  generic vs device-specific install entries, "set stock count" tie.
+- STALE TEXT — FIXED Dec 10 (committed with the passkey work): the Add
+  Person form used to say a new person could use an "email me a
+  sign-in link" option — stale under username + password sign-in. It
+  now says they sign in with a username and password Landon gives
+  them, and the email is just contact details. People.jsx.
+
+### Fixes queued for the fixes phase (from the security pass + Help build)
+- Clear the service-worker `supabase-api` cache on sign-out (business
+  data can linger in Cache Storage after sign-out on a shared device).
+- App.jsx: do not default an unknown signed-in user to role `sales` in
+  the UI — show "Not on team" instead (server already denies them).
+- People.jsx: remove the stale "email me a sign-in link" wording in the
+  Add Person form (no magic link under username + password sign-in).
+  FIXED Dec 10 (committed with the passkey work): the form now says
+  they sign in with a username and password Landon gives them, and the
+  email is just contact details.
+- NEW GAP (found while fixing the stale text): the Add Person flow only
+  inserts { email, name, role } — no username and no linked auth
+  account. A person added this way cannot sign in at all until their
+  username + password is provisioned separately (currently only in the
+  Supabase dashboard). The parent must decide: either Landon
+  provisions accounts himself, or the app needs a proper "add person
+  with username" flow. Do NOT build account provisioning unilaterally
+  — creating auth users is security-sensitive.
+- NEW NOTE (passkey builder): in supabase-js 2.120.0 the experimental
+  passkey opt-in flag is deprecated and ignored — passkeys are on by
+  default in the library. The pin to 2.120.0 matters more than the flag.
+
+### HQ tracker tidy (DONE Dec 10, 2026)
+- Order 14 (Fish & Game / Calvin Ell): was `done`, $363.37 balance. Now
+  `picked_up`, paid in full $726.75 ($363.38 e-Transfer + $363.37 Cheque
+  Dec 9). Matches the Supabase seed.
+- Order 26 (Customer T dog tag): was `quote`, $16, $0 paid. Now
+  `picked_up`, total $15, $15 Cash paid Dec 9. Matches the Supabase seed.
+- Both verified by re-reading the HQ order list after the updates.
+- Left alone on purpose (quirks carried over as-is in the seed): order 18
+  total $26 vs $30 paid; order 5 payment method e-Transfer vs notes saying
+  cheque; stale notes on orders 17, 22, 8 (e.g. order 22 still says the
+  LOYORTY material is "NOT ordered yet" though it was ordered Dec 7 as
+  BC-7957). Flag for Landon; do not silently rewrite history.
+
+## Phase 4 — Re-test (after fixes)
+
+(Results go here.)
+
+## Open items needing Landon's decision / permission
+
+- Mom (Charlene) and Wade: Landon said WAIT on adding them as Sales.
+  Do not add until he says so.
+- Owner-view signed-in testing needs Landon's own session (username
+  Rengrave) — no password is known to the agent and none may be created
+  or reset. Sales-view and unauthenticated flows are testable; owner-only
+  controls are verified by code + policy reading only.
+- PASSKEYS (top priority, in progress): Supabase native passkeys
+  (WebAuthn/FIDO2) as primary sign-in, username + password as fallback.
+  Research verified from Supabase docs: supabase-js 2.120.0 in lockfile
+  (needs 2.105.0+, no upgrade); opt-in flag
+  `auth: { experimental: { passkey: true } }`; registerPasskey(),
+  signInWithPasskey(), passkey.list() / .update() / .delete(). RP ID
+  rosseengraving.github.io — domain is SETTLED; moving it would force
+  re-enrollment of every passkey. Dashboard enablement (Authentication →
+  Passkeys, RP Display Name "Rosse Engraving HQ", RP ID
+  rosseengraving.github.io, Origins https://rosseengraving.github.io;
+  plus CAPTCHA and password-length settings) is a PARENT/BROWSER step —
+  the coordinator subagent cannot use the browser. Real-device enrollment
+  and sign-in (iPhone Face ID, Android fingerprint) must be tested on a
+  real phone before passkeys go near main; the headless rig has no
+  authenticator and cannot do that part.
+- Research-first directive (Landon, Dec 10): research everything
+  properly before implementing; do not guess, do not wing it, do not ship
+  anything unverified. Work continuously in the background.
+
+## New workstreams (Dec 10, 2026 — in progress, dev only)
+- PER-USER DATA ISOLATION: Sales only sees their own orders/payments/
+  steps; owner/co-owner see everything. Adds created_by (uuid) to orders,
+  EXISTS-based RLS on payments/steps through the parent order, DB default
+  auth.uid(), app sets created_by on create. Backfill: existing 24 orders
+  → Landon's auth id 679c30a7-dd85-48b3-a58d-f2ad45f50c33 (SQL prepared for
+  the parent to run in the dashboard; the coordinator cannot run it).
+  CORRECTION (Landon, Dec 10): the ONLY thing shared with everyone is
+  stock. Members is ALSO per-user — a Sales user sees only their own
+  member row (name, username, role); owner/co-owner see all members.
+  current_role() is SECURITY DEFINER so the role lookup still works.
+  The People screen for Sales therefore shows just themselves. Stock
+  stays shared read for all, write owner/co-owner only. Seed
+  anonymisation folded in (see the HIGH security gap above). Live
+  Sales-account test still needs a test account (parent step — no
+  password may be created by the agent).
+- STOCK SHEET SYNC (bidirectional): "Estimate Sheet & Stock" .xlsx in
+  Drive (file ID 1iF-u7YBu_hblzNhXkXcbBwGNXb7TlB-6), "Materials Inventory"
+  tab. App stock is tumblers by colour only; the sheet tracks all
+  materials. Research + design + sync job in progress. Mapping must handle
+  the granularity mismatch (sheet "Cups / Tumblers" total = sum of the
+  app's tumbler colours; app should show the full materials list).
+  Credentials for Google API access are a parent/Landon step. Do not
+  change the sheet's format or tabs.
+
+## Phase 1 — Test rig (DONE Dec 10, 2026)

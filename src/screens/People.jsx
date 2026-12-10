@@ -311,8 +311,8 @@ function AddPersonForm({ onSubmit, onCancel, busy }) {
     >
       <h2>Add person</h2>
       <p className="mt" style={{ fontSize: 14 }}>
-        They sign in with this email. If they have no password yet, they can use
-        the “email me a sign-in link” option on the sign-in screen.
+        They sign in with a username and password Landon gives them. The email
+        here is just so you have their contact details on the team list.
       </p>
       <Field label="Email">
         <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
