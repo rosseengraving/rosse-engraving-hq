@@ -36,6 +36,13 @@ export default defineConfig({
         // because the app never mounts. The navigation route below always
         // fetches the document fresh from the network instead.
         globIgnores: ['index.html'],
+        // Do NOT create the default NavigationRoute that serves the
+        // precached index.html. That route runs before our own navigation
+        // route and, with index.html out of the precache, it fails every
+        // navigation — black screen when returning to the app. Setting
+        // navigateFallback to null removes it; our NetworkFirst route
+        // below handles navigations instead.
+        navigateFallback: null,
         runtimeCaching: [
           {
             // App shell: network first, so a new deploy is picked up
