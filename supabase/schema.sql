@@ -4,10 +4,12 @@
 --
 -- ROLE MODEL
 -- --------
--- Sign-in is by EMAIL only (password or magic link — enable Email in
--- Supabase Auth settings; see docs/setup-for-landon.md). There are no
--- separate app passwords. A person's role lives in the `members` table,
--- keyed to the email they sign in with:
+-- Sign-in is by USERNAME and password — no email needed. A username maps
+-- to an internal sign-in address behind the scenes (username lowercased +
+-- @rosse-hq.local). That address is never a real email and no email is
+-- ever sent. A person's role lives in the `members` table, linked to
+-- their sign-in account by `auth_id` (the Supabase auth user id), with
+-- the email address kept as a fallback match:
 --
 --   owner    — Landon. Full access to everything, including members.
 --   co_owner — Near-full: everything on orders / payments / steps /
@@ -24,22 +26,24 @@
 -- tables, so there is no policy at all that an anonymous user can use.
 --
 -- How the role is checked: `public.current_role()` reads the signed-in
--- user's email from the JWT (auth.email()) and looks up their role in
--- `members`. It is SECURITY DEFINER so the lookup itself is not blocked
--- by RLS on `members`.
+-- user's id from the JWT (auth.uid()) and looks up their role in
+-- `members` by `auth_id`, falling back to matching their email. It is
+-- SECURITY DEFINER so the lookup itself is not blocked by RLS on `members`.
 --
 -- BOOTSTRAP PROBLEM: until a person has a row in `members`, they have no
 -- role and therefore no access — including Landon. After running this
 -- file and seed.sql, Landon must insert his own owner row from the SQL
 -- editor (which runs as postgres and bypasses RLS), using the exact email
--- he will sign in with:
+-- he will sign in with, plus his username and auth user id:
 --
---   INSERT INTO public.members (email, name, role)
---   VALUES ('rosseengraving@gmail.com', 'Landon', 'owner');
+--   INSERT INTO public.members (email, username, auth_id, name, role)
+--   VALUES ('rosseengraving@gmail.com', 'Rengrave', '<auth user id>', 'Landon', 'owner');
 --
--- Then add Charlene and Wade as 'sales' the same way (or from the app,
--- once signed in as owner). A person whose email is not in `members`
--- can sign in but will see an empty app.
+-- The auth user itself is created in Supabase Auth (Admin API or dashboard)
+-- with the internal address <username-lowercased>@rosse-hq.local and the
+-- password Landon chose. Then add Charlene and Wade as 'sales' the same way
+-- (or from the app, once signed in as owner). A person whose username is not
+-- in `members` can sign in but will see an empty app.
 --
 -- SALES PRICE GUARD: a sales user may update an order's status and notes
 -- only. That is enforced twice — by the RLS policy (UPDATE allowed) and
@@ -58,6 +62,8 @@ create extension if not exists pgcrypto;  -- gen_random_uuid()
 create table if not exists public.members (
   id         uuid primary key default gen_random_uuid(),
   email      text not null unique,
+  username   text unique,
+  auth_id    uuid unique,
   name       text,
   role       text not null check (role in ('owner', 'co_owner', 'sales')),
   created_at timestamptz not null default now()
@@ -112,7 +118,10 @@ stable
 security definer
 set search_path = public
 as $$
-  select role from public.members where lower(email) = lower(auth.email()) limit 1;
+  select role from public.members
+  where auth_id = auth.uid()
+     or lower(email) = lower(auth.email())
+  limit 1;
 $$;
 
 -- Sales price guard + updated_at stamp --------------------------------------
