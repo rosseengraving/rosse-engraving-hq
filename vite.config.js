@@ -5,7 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 // NOTE: base must match the GitHub repo name for GitHub Pages.
 // If the repo is renamed, update this to '/<repo-name>/'.
 export default defineConfig({
-  base: '/rosse-engraving-pwa/',
+  base: '/rosse-engraving-hq/',
   plugins: [
     react(),
     VitePWA({
