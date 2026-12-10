@@ -404,3 +404,24 @@ create policy access_requests_owner_all on public.access_requests
 create policy access_requests_co_owner_read on public.access_requests
   for select to authenticated
   using (public.current_role() = 'co_owner');
+
+-- Table-level grants. RLS policies alone do NOT grant access: PostgreSQL
+-- also needs the role to hold the privilege on the table, or every query
+-- fails with 42501 "permission denied" even when the RLS policy would
+-- allow it. This was the Dec 10 login black screen: signed-in users could
+-- not read orders/stock/members at all, so the app never got past loading.
+-- Keep these grants in sync with the policies above.
+grant select, insert, update, delete on public.orders to authenticated;
+grant select, insert, update, delete on public.payments to authenticated;
+grant select, insert, update, delete on public.steps to authenticated;
+grant select, insert, update, delete on public.stock_items to authenticated;
+grant select, insert, update, delete on public.members to authenticated;
+grant select on public.stock_availability to authenticated;
+grant select, insert, update, delete on public.orders to service_role;
+grant select, insert, update, delete on public.payments to service_role;
+grant select, insert, update, delete on public.steps to service_role;
+grant select, insert, update, delete on public.stock_items to service_role;
+grant select, insert, update, delete on public.members to service_role;
+grant select, insert, update, delete on public.access_requests to service_role;
+grant select, insert on public.access_requests to anon;
+grant select, update, delete on public.access_requests to authenticated;
