@@ -1,0 +1,4 @@
+# Rosse Engraving HQ is private — only people Landon sends the link to
+# should find it. Keep search engines from indexing or crawling it.
+User-agent: *
+Disallow: /
