@@ -129,23 +129,17 @@ export default function Auth({ onSignedIn }) {
     return (
       <div className="main">
         <div className="screen-head">
-          <h1>Set up Face ID / fingerprint sign-in</h1>
-          <p>Set it up now so you can sign in without typing your password next time.</p>
+          <h1>Set up Face ID / fingerprint</h1>
         </div>
 
         <div className="card">
-          <p style={{ margin: '0 0 16px' }}>
-            Your phone or computer will ask for your Face ID or fingerprint.
-            It only works on this device — your password still works everywhere
-            else.
-          </p>
           {promptError && <p className="error">{promptError}</p>}
           <div className="btnrow">
             <button className="btn ghost" type="button" disabled={busy} onClick={onSignedIn}>
               Not now
             </button>
             <button className="btn primary" type="button" disabled={busy} onClick={setUpPasskeyNow}>
-              {busy ? 'Waiting for Face ID / fingerprint…' : 'Set up Face ID / fingerprint'}
+              {busy ? 'Waiting…' : 'Set up'}
             </button>
           </div>
         </div>
@@ -169,27 +163,20 @@ export default function Auth({ onSignedIn }) {
     <div className="main">
       <div className="screen-head">
         <h1>Sign in</h1>
-        <p>Sign in with Face ID or your fingerprint — or use the username and password Landon gave you. Owner, co-owner and sales accounts all sign in here.</p>
       </div>
 
       {passkeySupported ? (
         <div className="card">
           <button className="btn primary block" type="button" disabled={busy} onClick={signInWithPasskey}>
-            {busy ? 'Waiting for Face ID / fingerprint…' : 'Sign in with Face ID / fingerprint'}
+            {busy ? 'Waiting…' : 'Sign in with Face ID / fingerprint'}
           </button>
           {passkeyError && <p className="error">{passkeyError}</p>}
-          <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--muted)' }}>
-            Uses your device&apos;s Face ID or fingerprint — no password to type.
-          </p>
         </div>
       ) : (
         <Notice>
           Face ID / fingerprint sign-in isn&apos;t available in this browser.
-          Sign in with your username and password below.
         </Notice>
       )}
-
-      <h2 className="mt">Or sign in with your username and password</h2>
 
       <form className="card" onSubmit={signIn}>
         <Field label="Username or email">
@@ -200,7 +187,7 @@ export default function Auth({ onSignedIn }) {
             autoComplete="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="Your username, or the email you were invited with"
+            placeholder="Username or email"
           />
         </Field>
 
@@ -212,7 +199,7 @@ export default function Auth({ onSignedIn }) {
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Your password"
+            placeholder="Password"
           />
         </Field>
 
@@ -228,11 +215,6 @@ export default function Auth({ onSignedIn }) {
           Don&apos;t have an account? Request access
         </button>
       </p>
-
-      <Notice>
-        New here? Ask Landon to add you to the team first — sign-in only works for
-        people already on the list. Forgot your password? Ask Landon to reset it for you.
-      </Notice>
     </div>
   )
 }
