@@ -253,6 +253,23 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [user])
 
+  // A signed-in user with no member row is not on the team — do not
+  // default them to Sales. They get no permissions (every canX check
+  // is false for a null role) and the header shows "Not on team".
+  // NOTE: this and the effect below must live above every early return.
+  // React requires the same hooks in the same order on every render; a
+  // useEffect placed after an early return only runs on some renders and
+  // crashes the app with "Rendered more hooks than during the previous
+  // render" (the Dec 10 login black screen).
+  const role = member?.role || null
+
+  // The approval email deep-links to a request (#access-request=<id>).
+  // When the owner opens it, land on the People tab with that request
+  // highlighted.
+  useEffect(() => {
+    if (highlightRequestId && role === 'owner') setTab('people')
+  }, [highlightRequestId, role])
+
   // --- not connected yet ---
   if (!isConfigured) {
     return (
@@ -321,20 +338,9 @@ export default function App() {
     )
   }
 
-  // A signed-in user with no member row is not on the team — do not
-  // default them to Sales. They get no permissions (every canX check
-  // is false for a null role) and the header shows "Not on team".
-  const role = member?.role || null
   // Once installed, the Install tab hides itself — nothing left to install.
   const visibleTabs = TABS.filter((t) => t.id !== 'install' || !install.installed)
   const effectiveTab = tab === 'install' && install.installed ? 'pipeline' : tab
-
-  // The approval email deep-links to a request (#access-request=<id>).
-  // When the owner opens it, land on the People tab with that request
-  // highlighted.
-  useEffect(() => {
-    if (highlightRequestId && role === 'owner') setTab('people')
-  }, [highlightRequestId, role])
 
   // Invited person, signed in but not on the team yet: finish setting
   // up their account (username + password) before anything else.
