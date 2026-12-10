@@ -30,7 +30,20 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,ttf,webmanifest}'],
+        // NEVER precache index.html. A precached index.html can reference
+        // a JS bundle hash that no longer exists on GitHub Pages after a
+        // new deploy (old files are deleted), which leaves a black screen
+        // because the app never mounts. The navigation route below always
+        // fetches the document fresh from the network instead.
+        globIgnores: ['index.html'],
         runtimeCaching: [
+          {
+            // App shell: network first, so a new deploy is picked up
+            // immediately. Falls back to the cached page when offline.
+            urlPattern: ({ request }) => request.mode === 'navigate',
+            handler: 'NetworkFirst',
+            options: { cacheName: 'pages', networkTimeoutSeconds: 5 }
+          },
           {
             // Supabase API calls: network first, fall back to cache when offline.
             urlPattern: ({ url }) => url.hostname.endsWith('.supabase.co'),
