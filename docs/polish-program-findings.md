@@ -45,12 +45,14 @@ table; signed-out load contacts zero external hosts (Supabase only, and
 only after sign-in).
 Gaps found (ordered by severity):
 1. HIGH — Real customer/order data in the PUBLIC GitHub repo:
-   supabase/seed-data.json + seed.sql contain 22 real customer names,
-   order items, totals, and real customer email addresses. Anyone cloning
-   the repo gets the customer list. FIX IN PROGRESS: the isolation
-   subagent is anonymising the seed as part of its seed update. Note:
-   the real data remains in git history (old commits); fully purging it
-   needs a history rewrite + force-push, a parent decision.
+   supabase/seed-data.json + seed.sql contained 22 real customer names,
+   order items, totals, and real customer email addresses. FIXED in the
+   working tree Dec 10 (commit 013820a): the seed is now anonymised
+   (Customer A–U, customer-<letter>@example.com; structure and totals
+   unchanged, 24/16/4, $5,307.25 / $4,835.25; verified by blocklist
+   grep — no real name or email remains). BUT the real data remains in
+   git history (old commits); fully purging it needs a history rewrite
+   + force-push, a parent decision.
 2. MEDIUM (unproven) — Live RLS-on state and sales/owner enforcement
    not verified by a live signed-in probe (anon 401s come from missing
    GRANTs, which would block anon even if RLS were off). Needs a signed-in
@@ -147,21 +149,33 @@ Gaps found (ordered by severity):
   anything unverified. Work continuously in the background.
 
 ## New workstreams (Dec 10, 2026 — in progress, dev only)
-- PER-USER DATA ISOLATION: Sales only sees their own orders/payments/
-  steps; owner/co-owner see everything. Adds created_by (uuid) to orders,
-  EXISTS-based RLS on payments/steps through the parent order, DB default
-  auth.uid(), app sets created_by on create. Backfill: existing 24 orders
-  → Landon's auth id 679c30a7-dd85-48b3-a58d-f2ad45f50c33 (SQL prepared for
-  the parent to run in the dashboard; the coordinator cannot run it).
-  CORRECTION (Landon, Dec 10): the ONLY thing shared with everyone is
-  stock. Members is ALSO per-user — a Sales user sees only their own
-  member row (name, username, role); owner/co-owner see all members.
-  current_role() is SECURITY DEFINER so the role lookup still works.
-  The People screen for Sales therefore shows just themselves. Stock
+- PER-USER DATA ISOLATION: DONE and committed Dec 10 (commit
+  013820a). Sales only sees their own orders/payments/steps and their
+  own member row; owner/co-owner see everything. Adds created_by
+  (uuid, DEFAULT auth.uid()) to orders, EXISTS-based RLS on
+  payments/steps through the parent order, members RLS on
+  auth_id = auth.uid(), sales guard trigger also blocks changing
+  created_by, app sets created_by on create. Backfill SQL is in
+  supabase/migrations/20261210_per_user_isolation.sql (parent runs it
+  in the Supabase SQL editor; the coordinator cannot run it) — sets
+  the 24 existing orders to Landon's auth id
+  679c30a7-dd85-48b3-a58d-f2ad45f50c33. CORRECTION (Landon, Dec 10):
+  the ONLY thing shared with everyone is stock. Members is ALSO
+  per-user — a Sales user sees only their own member row (name,
+  username, role); owner/co-owner see all members. current_role()
+  confirmed SECURITY DEFINER, so the role lookup still works. The
+  People screen for Sales therefore shows just themselves. Stock
   stays shared read for all, write owner/co-owner only. Seed
-  anonymisation folded in (see the HIGH security gap above). Live
-  Sales-account test still needs a test account (parent step — no
-  password may be created by the agent).
+  anonymised (see the HIGH security gap above — now FIXED in the
+  working tree; real data still in git history, purge is a parent
+  decision). Live Sales-account test still needs a test account
+  (parent step — no password may be created by the agent).
+  WORDING FLAG for the fixes phase (isolation builder, not fixed):
+  People.jsx header says "Everyone who can sign in to this app"
+  while a Sales user now sees only themselves, and the "What Sales
+  can do" card says "Sales can add orders, view orders and stock" —
+  "view orders" is now wrong for Sales (only their own orders).
+  Both need rewording for the Sales view.
 - STOCK SHEET SYNC (bidirectional): "Estimate Sheet & Stock" .xlsx in
   Drive (file ID 1iF-u7YBu_hblzNhXkXcbBwGNXb7TlB-6), "Materials Inventory"
   tab. App stock is tumblers by colour only; the sheet tracks all
