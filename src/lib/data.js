@@ -2,23 +2,27 @@
 //
 // Tables (see supabase/ schema — column names here must match it):
 //   members      id, email, name, role
-//   orders       id, customer_name, item_description, quantity, total_cad,
-//                status, due_date, notes, created_at, updated_at
+//   orders       id, created_by, customer_name, item_description, quantity,
+//                total_cad, status, due_date, notes, created_at, updated_at
 //   payments     id, order_id, amount_cad, method, note, paid_at
 //   steps        id, order_id, label, done, sort_order
 //   stock_items  id, item, colour, on_hand, updated_at
 //
-// Role limits enforced server-side by RLS + the sales guard trigger
-// (see supabase/schema.sql). The UI mirrors them so a role never sees a
-// button that would fail:
-//   sales    — add orders/payments/steps; change an order's status and
-//              notes only; no deletes, no price changes, no stock writes,
-//              and cannot tick off production steps (no UPDATE on steps).
+// Per-user isolation (Dec 10, 2026): every order carries created_by
+// (the creator's auth user id). Sales see only their own orders and
+// the payments/steps on those orders, plus their own member row.
+// Stock is the only shared read. Role limits are enforced server-side
+// by RLS + the sales guard trigger (see supabase/schema.sql). The UI
+// mirrors them so a role never sees a button that would fail:
+//   sales    — add orders/payments/steps ON THEIR OWN ORDERS ONLY;
+//              change an order's status and notes only; no deletes,
+//              no price changes, no stock writes, and cannot tick off
+//              production steps (no UPDATE on steps).
 //   co_owner — everything except managing members.
 //   owner    — everything.
 //
 // Row mapping converts snake_case columns to the camelCase shapes the UI uses:
-//   order { id, customerName, itemDescription, quantity, totalCad, status,
+//   order { id, createdBy, customerName, itemDescription, quantity, totalCad, status,
 //           dueDate, notes, createdAt, updatedAt, amountPaidCad, balanceCad,
 //           payments: [{id, amountCad, method, note, paidAt}],
 //           steps: [{id, label, done, sortOrder}] }
@@ -38,6 +42,7 @@ const mapOrder = (row, payments = [], steps = []) => {
   const total = row.total_cad === null || row.total_cad === undefined ? null : Number(row.total_cad)
   return {
     id: row.id,
+    createdBy: row.created_by || null,
     customerName: row.customer_name,
     itemDescription: row.item_description,
     quantity: row.quantity,
@@ -139,9 +144,21 @@ export async function createOrder({ customerName, itemDescription, quantity, tot
   if (!(Number(quantity) >= 1)) throw new Error('Quantity must be at least 1.')
   if (totalCad !== '' && totalCad !== null && totalCad !== undefined && Number(totalCad) < 0)
     throw new Error('Total cannot be less than $0.')
+  // Per-user isolation: attribute the order to the signed-in user.
+  // The RLS INSERT policy requires created_by = auth.uid(), and the
+  // column DEFAULT auth.uid() fills it in if this is ever omitted,
+  // so a user can never create an order in someone else's name.
+  let createdBy = null
+  try {
+    const { data: { user } } = await supabase.auth.getUser()
+    createdBy = user?.id || null
+  } catch {
+    createdBy = null // fall through: the DB default auth.uid() covers it
+  }
   const { data, error } = await supabase
     .from('orders')
     .insert({
+      ...(createdBy ? { created_by: createdBy } : {}),
       customer_name: customerName.trim(),
       item_description: itemDescription.trim(),
       quantity: Number(quantity),
