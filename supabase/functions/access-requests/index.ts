@@ -129,8 +129,11 @@ async function isOwner(admin: ReturnType<typeof adminClient>, authId: string): P
 async function handleNotify(req: Request, body: Record<string, unknown>) {
   const requestId = typeof body.requestId === 'string' ? body.requestId : ''
   if (!requestId) return jsonResponse(req, 400, { error: 'requestId is required.' })
+  // Email is best-effort: when no Resend key is set (e.g. the owner has
+  // not added one yet), the request is still saved and the owner sees it
+  // in People. Return success so the app does not show an error.
   if (!RESEND_API_KEY) {
-    return jsonResponse(req, 500, { error: 'Email is not set up yet (no RESEND_API_KEY).' })
+    return jsonResponse(req, 200, { ok: true, emailSkipped: true })
   }
   const admin = adminClient()
   const { data: request, error } = await admin
