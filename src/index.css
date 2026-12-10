@@ -295,6 +295,35 @@ textarea.input { min-height: 84px; resize: vertical; }
 .steps li::marker { color: var(--accent); font-weight: 700; }
 .install-device h3 { margin-bottom: 8px; }
 
+/* --- help chat --- */
+.chat { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.msg {
+  max-width: 92%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.msg.user {
+  align-self: flex-end;
+  background: var(--accent);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+.msg.knox {
+  align-self: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
+}
+.msg.knox .steps { margin-bottom: 4px; }
+.msg.knox .steps li { margin-bottom: 8px; }
+.msg.knox .steps li:last-child { margin-bottom: 0; }
+.help-note { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
+.help-topics { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.chat-form { display: flex; gap: 8px; }
+.chat-form .input { flex: 1; min-width: 0; }
+.chat-form .btn { flex: none; }
+
 /* --- misc --- */
 .notice {
   background: var(--surface);

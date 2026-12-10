@@ -1,0 +1,528 @@
+// "Ask Knox" help knowledge base.
+//
+// Runs entirely in the app: no API key, no network call, no extra cost.
+// Just a local list of answers plus simple keyword matching.
+//
+// Voice: plain, direct, no fluff, step by step. Short sentences.
+// A non-technical person must understand instantly. No em dashes, no jargon.
+//
+// Each entry:
+//   id       - stable key
+//   question - the way a user would ask it (shown in suggestion chips / fallback)
+//   keywords - words and phrases to match on (lowercase, no punctuation)
+//   intro    - one plain line that frames the answer
+//   steps    - ordered steps, in the order the person does them
+//   note     - optional short extra line (a limit, a warning, a who-can-do-it)
+
+export const HELP_ENTRIES = [
+  {
+    id: 'add-order',
+    question: 'How do I add an order?',
+    keywords: [
+      'add order', 'new order', 'create order', 'take an order', 'take a order',
+      'add a order', 'add an order', 'enter an order', 'put in an order',
+      'add', 'order', 'new job', 'customer order'
+    ],
+    intro: 'Here is how to add an order.',
+    steps: [
+      'Tap the Orders tab at the bottom.',
+      'Tap the "+ Add order" button.',
+      'Type the customer name, the item, and how many they want.',
+      'If you are the owner or co-owner, type the total price too. If you are Sales, leave the price out. Landon adds it later.',
+      'Add a due date and any notes if you need to, then tap "Save order".'
+    ],
+    note: 'The order shows up on the Orders list right away, with the status Quote.'
+  },
+  {
+    id: 'record-payment',
+    question: 'How do I record a payment?',
+    keywords: [
+      'record payment', 'record a payment', 'log a payment', 'payment', 'paid',
+      'took money', 'got paid', 'cash', 'e-transfer', 'etransfer', 'cheque',
+      'card payment', 'deposit', 'part payment', 'pay', 'money in', 'mark paid'
+    ],
+    intro: 'Here is how to record a payment on an order.',
+    steps: [
+      'Tap the Orders tab and tap the order to open it.',
+      'Scroll down to "Record a payment".',
+      'Type the amount in dollars.',
+      'Pick how they paid: e-Transfer, Cash, Card, or Cheque.',
+      'Add a note if you want to, like an e-Transfer reference, then tap "Record payment".'
+    ],
+    note: 'The paid total and the balance owing update right away. When nothing is left owing, the order says "Paid in full".'
+  },
+  {
+    id: 'change-status',
+    question: 'How do I change an order\'s status?',
+    keywords: [
+      'change status', 'change the status', 'status', 'mark as paid', 'mark done',
+      'move to production', 'in production', 'awaiting payment', 'picked up',
+      'cancel order', 'cancel an order', 'cancelled', 'paid ready', 'quote status',
+      'update status', 'set status'
+    ],
+    intro: 'Here is how to change an order\'s status.',
+    steps: [
+      'Tap the Orders tab and tap the order to open it.',
+      'Find the Status buttons.',
+      'Tap the new status. It saves right away.'
+    ],
+    note: 'The statuses are Quote, Awaiting payment, Paid - ready to start, In production, Done, Picked up, and Cancelled. Anyone on the team can change a status.'
+  },
+  {
+    id: 'check-stock',
+    question: 'How do I check stock?',
+    keywords: [
+      'check stock', 'how much stock', 'stock left', 'on hand', 'how many tumblers',
+      'how many cups', 'blanks left', 'stock', 'what do we have', 'inventory',
+      'how many do we have', 'do we have any'
+    ],
+    intro: 'Here is how to check stock.',
+    steps: [
+      'Tap the Stock tab at the bottom.',
+      'Each item shows its colour and a big number under "On hand". That number is how many you have right now.'
+    ],
+    note: 'Everyone on the team can see stock. Only the owner or co-owner can change it.'
+  },
+  {
+    id: 'set-stock-count',
+    question: 'How do I set a stock count?',
+    keywords: [
+      'set stock count', 'set count', 'set the count', 'set the stock count',
+      'correct stock', 'count',
+      'fix stock', 'stock number wrong', 'count is wrong', 'count wrong',
+      'adjust stock', 'change stock count', 'update stock', 'change the count'
+    ],
+    intro: 'Here is how to set a stock count to the true number.',
+    steps: [
+      'Tap the Stock tab.',
+      'Find the item, then tap "Set count..." under it.',
+      'Type the true number you have on hand.',
+      'Tap "Set".'
+    ],
+    note: 'Only the owner or co-owner can set counts. Sales sees stock read-only. To go up or down by one, use the + and - buttons instead.'
+  },
+  {
+    id: 'add-stock-item',
+    question: 'How do I add a stock item?',
+    keywords: [
+      'add stock', 'add stock item', 'new stock', 'new blank', 'add a blank',
+      'add item to stock', 'add tumbler', 'add a tumbler', 'add coaster',
+      'new item', 'stock item'
+    ],
+    intro: 'Here is how to add a new stock item.',
+    steps: [
+      'Tap the Stock tab.',
+      'Tap the "+ Add stock item" button.',
+      'Type the item, like "20oz tumbler".',
+      'Type the colour, like "Black".',
+      'Type how many you have on hand, then tap "Save stock".'
+    ],
+    note: 'Only the owner or co-owner can add stock. If you are Sales, ask Landon to add it.'
+  },
+  {
+    id: 'turnaround',
+    question: 'Can we do this job?',
+    keywords: [
+      'can we do', 'can we take', 'can we do this job', 'can we do it',
+      'turnaround', 'take this job', 'take on a job', 'do we have time',
+      'how long will it take', 'say yes', 'new job', 'enough blanks',
+      'can we fit', 'can we fit this in', 'how long', 'when can we do it',
+      'do we have enough', 'check if we can'
+    ],
+    intro: 'Use the "Can we do it?" tab before you say yes to a customer. It checks your blanks and the jobs already in line.',
+    steps: [
+      'Tap the "Can we do it?" tab at the bottom.',
+      'Pick which blank the job needs.',
+      'Type how many the customer wants.',
+      'Pick Simple or Detailed.',
+      'Read the answer. YES means you have the blanks and shows how long the engraving will take, counting the jobs already ahead of it. NO means you do not have enough blanks.'
+    ],
+    note: 'This never promises a date. It only says if the blanks are here and how much engraving is ahead of the job.'
+  },
+  {
+    id: 'review',
+    question: 'How do I read the monthly review?',
+    keywords: [
+      'monthly review', 'review', 'month totals', 'how much did we make',
+      'income', 'this month', 'money in', 'sales this month', 'month',
+      'how much money', 'made this month', 'how are we doing', 'totals',
+      'how much did we earn', 'money', 'monthly'
+    ],
+    intro: 'Here is how to read the monthly review.',
+    steps: [
+      'Tap the Review tab at the bottom.',
+      'Pick the month you want to look at.',
+      'Read the top numbers: income for the month, orders made, orders finished, and money still owed.'
+    ],
+    note: 'Income counts on the day the payment came in, not the day the order was made.'
+  },
+  {
+    id: 'add-person',
+    question: 'How do I add a person to the team?',
+    keywords: [
+      'add person', 'add a person', 'add team', 'new person', 'new team member',
+      'add someone', 'invite', 'add a team member', 'add user', 'new user',
+      'add mom', 'add sales'
+    ],
+    intro: 'Here is how to add a person to the team. Only the owner can do this.',
+    steps: [
+      'Tap the People tab at the bottom.',
+      'Tap the "+ Add person" button.',
+      'Type their email and their name.',
+      'Pick their role: Owner, Co-owner, or Sales.',
+      'Tap "Add person".'
+    ],
+    note: 'After you add them, give them their username and password so they can sign in. If they forget the password later, only Landon can reset it.'
+  },
+  {
+    id: 'roles',
+    question: 'What can each role do?',
+    keywords: [
+      'roles', 'role', 'owner', 'co-owner', 'coowner', 'co owner', 'sales',
+      'what can sales do', 'permissions', 'what can i do', 'who can delete',
+      'who can change prices', 'what can the owner do', 'access', 'can sales'
+    ],
+    intro: 'There are three roles. Here is what each one can do.',
+    steps: [
+      'Owner: everything, including adding and removing people. There is only one owner.',
+      'Co-owner: everything the owner can do, except managing people.',
+      'Sales: add orders, record payments, add production steps, and change an order\'s status and notes. Sales cannot delete orders, change prices, or tick off production steps.'
+    ],
+    note: 'If you cannot do something, check your role on the People tab. It shows next to your name.'
+  },
+  {
+    id: 'install-app',
+    question: 'How do I install the app?',
+    keywords: [
+      'install app', 'install the app', 'install', 'get the app', 'download the app',
+      'download app', 'install the app on my phone'
+    ],
+    intro: 'Installing puts Rosse HQ on your home screen or desktop, like a normal app. It is free and takes less than a minute. Pick your device below.',
+    steps: [
+      'iPhone: open the app in Safari, tap the Share button at the bottom, then tap "Add to Home Screen", then "Add".',
+      'Android: open the app in Chrome, tap the three dots at the top right, then tap "Install app".',
+      'Computer: open the app in Chrome or Edge, click the small computer icon at the right end of the address bar, then click "Install". If you do not see the icon, click the three dots at the top right, then "Install Rosse Engraving HQ".'
+    ],
+    note: 'Installing does not change anything about your account. To remove it later, delete the icon like any other app.'
+  },
+  {
+    id: 'install-iphone',
+    question: 'How do I install the app on my iPhone?',
+    keywords: [
+      'install iphone', 'install on iphone', 'iphone', 'ios', 'apple phone',
+      'add to home screen', 'install on my phone', 'safari', 'install app',
+      'on my iphone', 'on iphone', 'my iphone'
+    ],
+    intro: 'Here is how to install the app on an iPhone. Use Safari, the blue compass app. It does not work from Chrome on an iPhone.',
+    steps: [
+      'Open this app in Safari.',
+      'Tap the Share button at the bottom. It is a square with an arrow pointing up.',
+      'Scroll down the list and tap "Add to Home Screen".',
+      'Tap "Add" at the top right. Done. The Rosse HQ icon is now on your home screen.'
+    ],
+    note: 'Installing is free and takes less than a minute. It does not change anything about your account.'
+  },
+  {
+    id: 'install-android',
+    question: 'How do I install the app on Android?',
+    keywords: [
+      'install android', 'install on android', 'android', 'samsung',
+      'install on my phone', 'chrome phone', 'install app', 'galaxy',
+      'on android', 'my android'
+    ],
+    intro: 'Here is how to install the app on an Android phone or tablet. Use Chrome.',
+    steps: [
+      'Open this app in Chrome on your phone or tablet.',
+      'Tap the three dots at the top right.',
+      'Tap "Install app". On some phones it says "Add to Home screen" instead. Tap that.',
+      'Tap "Install" in the box that pops up. Done. The Rosse HQ icon is now on your home screen.'
+    ],
+    note: 'Installing is free and takes less than a minute. It does not change anything about your account.'
+  },
+  {
+    id: 'install-pc',
+    question: 'How do I install the app on my computer?',
+    keywords: [
+      'install pc', 'install computer', 'install on computer', 'install windows',
+      'install mac', 'desktop', 'laptop', 'install on pc', 'install app',
+      'install on windows', 'install on mac', 'on my computer', 'on the computer',
+      'computer', 'my computer', 'on a computer'
+    ],
+    intro: 'Here is how to install the app on a Windows PC or a Mac. Use Chrome or Edge.',
+    steps: [
+      'Open this app in Chrome or Edge on your computer.',
+      'Look at the right end of the address bar for a small icon of a computer with a down arrow, and click it. If you do not see it, click the three dots at the top right, then click "Install Rosse Engraving HQ".',
+      'Click "Install" in the box that pops up.',
+      'Done. Rosse HQ now has its own icon on your desktop and in your Start menu or Applications folder, and opens like a normal app.'
+    ],
+    note: 'Installing is free and takes less than a minute. It does not change anything about your account.'
+  },
+  {
+    id: 'sign-in',
+    question: 'How do I sign in?',
+    keywords: [
+      'sign in', 'log in', 'login', 'signin', 'sign-in', 'sign on',
+      'how to sign in', 'get in', 'logon'
+    ],
+    intro: 'Here is how to sign in.',
+    steps: [
+      'Type the username Landon gave you.',
+      'Type your password.',
+      'Tap "Sign in".'
+    ],
+    note: 'Usernames are lower case, so check Caps Lock if it does not work. Owner, co-owner and sales accounts all sign in here.'
+  },
+  {
+    id: 'cant-sign-in',
+    question: 'I can\'t sign in',
+    keywords: [
+      'cant sign in', 'cannot sign in', 'can\'t sign in', 'forgot password',
+      'forgot my password', 'password wrong', 'locked out', 'sign in not working',
+      'username not working', 'wont sign in', 'won\'t sign in', 'sign in failed',
+      'wrong password', 'reset password', 'forgot', 'cant log in', 'cannot log in',
+      'login not working', 'password reset', 'sign in'
+    ],
+    intro: 'Try these steps first. If none of them work, only Landon can fix it.',
+    steps: [
+      'Check the username spelling. It is the one Landon gave you, all lower case.',
+      'Check Caps Lock is off, then type the password again slowly.',
+      'Tap "Sign in" again.',
+      'If it still does not work, ask Landon to reset your password for you.'
+    ],
+    note: 'There is no "forgot password" button in the app. Only Landon can reset a password. And if you are new, Landon has to add you to the team first. Sign-in only works for people already on the list.'
+  },
+  {
+    id: 'sign-out',
+    question: 'How do I sign out?',
+    keywords: [
+      'sign out', 'log out', 'logout', 'signout', 'sign-out', 'logoff',
+      'sign off'
+    ],
+    intro: 'Here is how to sign out.',
+    steps: [
+      'Look at the top of the screen, next to your name.',
+      'Tap the "Sign out" button.'
+    ],
+    note: 'You will go back to the sign-in screen. Your orders and stock stay saved.'
+  },
+  {
+    id: 'edit-order',
+    question: 'How do I edit an order?',
+    keywords: [
+      'edit order', 'change order', 'fix order', 'change price', 'change quantity',
+      'change customer', 'change due date', 'change the price', 'edit',
+      'update order', 'change an order', 'correct order', 'change notes',
+      'edit details'
+    ],
+    intro: 'Here is how to edit an order.',
+    steps: [
+      'Tap the Orders tab and tap the order to open it.',
+      'Scroll down to "Edit order" and tap "Edit details".',
+      'Change what you need to change.',
+      'Tap "Save changes".'
+    ],
+    note: 'Sales can only change the notes here. Changing the price, the customer, the item, the quantity, or the due date is owner or co-owner only.'
+  },
+  {
+    id: 'delete-order',
+    question: 'How do I delete an order?',
+    keywords: [
+      'delete order', 'delete an order', 'remove order', 'remove an order',
+      'delete', 'get rid of an order'
+    ],
+    intro: 'Here is how to delete an order. Only the owner or co-owner can do this.',
+    steps: [
+      'Tap the Orders tab and tap the order to open it.',
+      'Scroll to the bottom.',
+      'Tap "Delete order".',
+      'Tap "Yes, delete".'
+    ],
+    note: 'Deleting removes the order for good, and its payments and steps go with it. It cannot be undone. If the job was just called off, change the status to Cancelled instead of deleting it.'
+  },
+  {
+    id: 'add-step',
+    question: 'How do I add a production step?',
+    keywords: [
+      'add step', 'add a step', 'production step', 'add production step',
+      'add a production step', 'checklist', 'add task', 'add a task',
+      'new step', 'steps'
+    ],
+    intro: 'Here is how to add a production step to an order.',
+    steps: [
+      'Tap the Orders tab and tap the order to open it.',
+      'Scroll down to "Production steps".',
+      'Type the step, like "Engrave front".',
+      'Tap "Add".'
+    ],
+    note: 'Anyone on the team can add a step, including Sales.'
+  },
+  {
+    id: 'tick-step',
+    question: 'How do I tick off a production step?',
+    keywords: [
+      'tick off', 'tick off a step', 'check off', 'complete step',
+      'mark step done', 'mark a step done', 'tick step', 'finish step',
+      'tick a step', 'check a step', 'done step', 'tick the box',
+      'check the box', 'mark done'
+    ],
+    intro: 'Here is how to tick off a production step when it is done.',
+    steps: [
+      'Tap the Orders tab and tap the order to open it.',
+      'Scroll down to "Production steps".',
+      'Tap the empty box next to the step. A tick appears and the step is crossed out.'
+    ],
+    note: 'Only the owner or co-owner can tick off steps. Sales can add steps but cannot tick them off. To undo one, tap the ticked box again.'
+  },
+  {
+    id: 'find-order',
+    question: 'How do I find an order?',
+    keywords: [
+      'find order', 'find an order', 'search order', 'search', 'look up order',
+      'find customer', 'where is the order', 'find a customer', 'look for an order',
+      'search for an order', 'locate order'
+    ],
+    intro: 'Here is how to find an order.',
+    steps: [
+      'Tap the Orders tab.',
+      'Type the customer name, the item, or a word from the notes in the search box at the top.',
+      'Or tap one of the status buttons, like "In production", to see only orders with that status.'
+    ],
+    note: 'The list updates as you type. Clear the search box to see all orders again.'
+  },
+  {
+    id: 'statuses-mean',
+    question: 'What do the order statuses mean?',
+    keywords: [
+      'status mean', 'what does quote mean', 'what is awaiting payment',
+      'what does paid ready mean', 'statuses', 'what do the statuses mean',
+      'status meaning', 'what is in production', 'what is picked up'
+    ],
+    intro: 'There are seven statuses. Here is what each one means.',
+    steps: [
+      'Quote: you gave a price but the customer has not said yes yet.',
+      'Awaiting payment: the customer said yes, and you are waiting for the money.',
+      'Paid - ready to start: the money is in, and the job is ready to engrave.',
+      'In production: the job is being engraved right now.',
+      'Done: the engraving is finished and the order is ready to pick up.',
+      'Picked up: the customer has it.',
+      'Cancelled: the job was called off.'
+    ],
+    note: 'An order usually moves down that list in order, from Quote to Picked up.'
+  },
+  {
+    id: 'remove-person',
+    question: 'How do I remove a person from the team?',
+    keywords: [
+      'remove person', 'remove a person', 'remove team', 'remove someone',
+      'delete person', 'remove user', 'remove a team member', 'take someone off',
+      'kick off', 'remove member'
+    ],
+    intro: 'Here is how to remove a person from the team. Only the owner can do this.',
+    steps: [
+      'Tap the People tab.',
+      'Find the person in the list.',
+      'Tap "Remove" next to their name.',
+      'Tap "Yes, remove".'
+    ],
+    note: 'You cannot remove yourself. Once removed, that person cannot sign in any more.'
+  },
+  {
+    id: 'offline',
+    question: 'The app won\'t load',
+    keywords: [
+      'wont load', 'won\'t load', 'not loading', 'offline', 'no connection',
+      'no internet', 'blank screen', 'app not working', 'wont open',
+      'won\'t open', 'nothing loads', 'stuck', 'loading', 'cant load',
+      'cannot load', 'white screen', 'frozen'
+    ],
+    intro: 'Try these steps when the app will not load or shows nothing.',
+    steps: [
+      'Check your connection. Make sure Wi-Fi or mobile data is on.',
+      'Close the app fully and open it again.',
+      'If it still will not load, close the browser tab and open the app from its icon or link again.',
+      'If it still does not work, tell Landon what you see on the screen.'
+    ],
+    note: 'The app needs a connection to load orders and stock. Once it is loaded, it can keep working for a while with a bad connection.'
+  }
+]
+
+// The questions shown as quick-tap chips on the Help screen.
+export const HELP_SUGGESTIONS = [
+  'How do I add an order?',
+  'How do I record a payment?',
+  'How do I check stock?',
+  'Can we do this job?',
+  'How do I install the app?',
+  "I can't sign in"
+]
+
+// Words that carry no meaning on their own, ignored when scoring
+// the entry's question text.
+const STOPWORDS = new Set([
+  'how', 'do', 'i', 'a', 'an', 'the', 'to', 'my', 'can', 'we', 'this', 'it',
+  'on', 'in', 'of', 'for', 'is', 'me', 'what', 'does', 'are', 'you', 'your',
+  'if', 'when', 'with', 'from', 'and', 'or', 'be', 'at', 'by'
+])
+
+// Lowercase, strip punctuation, collapse spaces. Apostrophes are removed
+// (not turned into spaces) so "can't" becomes "cant" and still matches.
+export function normalize(text) {
+  return (text || '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+// Score one entry against a normalized question.
+//   phrase keyword (two or more words) found in the text: 4 points
+//   single-word keyword found as a whole word: 2 points
+//   content word from the entry's own question found in the text: 1 point
+function scoreEntry(entry, text, words) {
+  let score = 0
+  for (const raw of entry.keywords) {
+    const kw = normalize(raw)
+    if (!kw) continue
+    if (kw.includes(' ')) {
+      if (text.includes(kw)) score += 4
+    } else if (words.has(kw)) {
+      score += 2
+    }
+  }
+  for (const w of normalize(entry.question).split(' ')) {
+    if (w && !STOPWORDS.has(w) && words.has(w)) score += 1
+  }
+  return score
+}
+
+// Find the best answer for a user's question.
+// Returns { entry, score } for a good match, or a fallback answer
+// (entry: null) that lists every topic we can help with.
+export function findHelpAnswer(rawText) {
+  const text = normalize(rawText)
+  if (!text) return { entry: null, score: 0, fallback: true }
+  const words = new Set(text.split(' '))
+  let best = null
+  let bestScore = 0
+  for (const entry of HELP_ENTRIES) {
+    const score = scoreEntry(entry, text, words)
+    if (score > bestScore) {
+      best = entry
+      bestScore = score
+    }
+  }
+  // A single whole-word keyword hit (2 points) plus a question-word hit
+  // (1 point) is enough. A lone word with no other support is not.
+  if (best && bestScore >= 3) return { entry: best, score: bestScore, fallback: false }
+  return { entry: null, score: bestScore, fallback: true }
+}
+
+// The fallback answer: plain about not having it, plus every topic.
+export const FALLBACK_ANSWER = {
+  id: 'fallback',
+  intro: "I don't have that one yet. I only know about the things below.",
+  steps: [],
+  note: 'Tap a topic to see the steps, or ask Landon.',
+  topics: HELP_ENTRIES.map((e) => e.question)
+}

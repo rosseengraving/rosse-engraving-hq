@@ -5,6 +5,7 @@ import { roleLabel } from './lib/format'
 import { useInstallPrompt } from './lib/useInstallPrompt'
 import InstallButton from './components/InstallButton'
 import Auth from './screens/Auth'
+import Help from './screens/Help'
 import Install from './screens/Install'
 import Pipeline from './screens/Pipeline'
 import Stock from './screens/Stock'
@@ -18,6 +19,7 @@ const TABS = [
   { id: 'check', label: 'Can we do it?', icon: '?' },
   { id: 'review', label: 'Review', icon: '≡' },
   { id: 'people', label: 'People', icon: '◉' },
+  { id: 'help', label: 'Help', icon: '✦' },
   { id: 'install', label: 'Install', icon: '↓' }
 ]
 
@@ -33,6 +35,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [roleWarning, setRoleWarning] = useState(false)
   const [showInstall, setShowInstall] = useState(false) // install help before sign-in
+  const [showHelp, setShowHelp] = useState(false) // Ask Knox help before sign-in
   const install = useInstallPrompt()
 
   const refresh = useCallback(async () => {
@@ -154,8 +157,21 @@ export default function App() {
           <main className="main">
             <Install install={install} onBack={() => setShowInstall(false)} />
           </main>
+        ) : showHelp ? (
+          <main className="main">
+            <Help onBack={() => setShowHelp(false)} />
+          </main>
         ) : (
-          <Auth onSignedIn={loadSession} />
+          <>
+            <Auth onSignedIn={loadSession} />
+            <div className="main" style={{ paddingTop: 0 }}>
+              <p className="center">
+                <button className="btn ghost" onClick={() => setShowHelp(true)}>
+                  Need help? Ask Knox
+                </button>
+              </p>
+            </div>
+          </>
         )}
       </div>
     )
@@ -196,6 +212,7 @@ export default function App() {
         {effectiveTab === 'check' && <Turnaround stock={stock} orders={orders} role={role} />}
         {effectiveTab === 'review' && <Review orders={orders} />}
         {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} />}
+        {effectiveTab === 'help' && <Help />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('pipeline')} />}
       </main>
 
