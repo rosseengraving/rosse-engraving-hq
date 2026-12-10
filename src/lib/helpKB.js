@@ -289,7 +289,7 @@ export const HELP_ENTRIES = [
       'Type your password.',
       'Tap "Sign in".'
     ],
-    note: 'Usernames are lower case, so check Caps Lock if it does not work. Owner, co-owner and sales accounts all sign in here.'
+    note: 'Usernames are lower case. Check Caps Lock.'
   },
   {
     id: 'cant-sign-in',
@@ -301,14 +301,12 @@ export const HELP_ENTRIES = [
       'wrong password', 'reset password', 'forgot', 'cant log in', 'cannot log in',
       'login not working', 'password reset', 'sign in'
     ],
-    intro: 'Try these steps first. If none of them work, only Landon can fix it.',
+    intro: 'Type the password again slowly.',
     steps: [
-      'Check the username spelling. It is the one you picked when you set up your account, all lower case.',
+      'Check the username spelling — it is all lower case.',
       'Check Caps Lock is off, then type the password again slowly.',
-      'Tap "Sign in" again.',
-      'If it still does not work, ask Landon to reset your password for you.'
+      'If it still does not work, ask Landon to reset your password.'
     ],
-    note: 'There is no "forgot password" button in the app. Only Landon can reset a password. And if you are new, you have to ask for access first — tap "Request access" on the sign-in screen, and Landon approves it.'
   },
   {
     id: 'sign-out',
