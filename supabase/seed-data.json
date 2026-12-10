@@ -1,0 +1,556 @@
+{
+  "members": [],
+  "orders": [
+    {
+      "id": 1,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer A",
+      "item_description": "School cups",
+      "quantity": 1,
+      "total_cad": null,
+      "status": "quote",
+      "due_date": null,
+      "notes": "The contact is talking to the principal. No quantity, design, price, or deadline yet.",
+      "created_at": "2026-11-06T18:39:50+00:00",
+      "updated_at": "2026-11-06T18:39:50+00:00",
+      "payments": [],
+      "steps": []
+    },
+    {
+      "id": 3,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer B",
+      "item_description": "Bronze plaque 10x5cm, 'Doo Wop Wedding Hood' / 2026, for framed play photo",
+      "quantity": 1,
+      "total_cad": null,
+      "status": "quote",
+      "due_date": null,
+      "notes": "Proof = photo of a real test plate, never a mockup. Sample blanks believed on the way (unconfirmed in Gmail). Engravers Depot $77.91 quote expires ~Nov 29. American Nameplate $46 each, min 10. Drop-off Bow Island PO by Sat Nov 14.",
+      "created_at": "2026-11-06T18:39:50+00:00",
+      "updated_at": "2026-11-19T22:57:32+00:00",
+      "payments": [],
+      "steps": []
+    },
+    {
+      "id": 4,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer C",
+      "item_description": "20oz photo tumbler, photo + 'Sample'",
+      "quantity": 3,
+      "total_cad": 156.0,
+      "status": "picked_up",
+      "due_date": null,
+      "notes": "RE-2026-00012 v2 accepted at $156 by phone Nov 19 (3 photo cups at $52). Paid $200 by e-Transfer \u2014 $156 order + ~$44 tip. All Customer C orders done and picked up.",
+      "created_at": "2026-11-06T18:39:50+00:00",
+      "updated_at": "2026-11-20T06:14:38+00:00",
+      "payments": [
+        {
+          "id": 7,
+          "order_id": 4,
+          "amount_cad": 200.0,
+          "method": "e-Transfer",
+          "note": "",
+          "paid_at": "2026-11-19T22:53:56+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 5,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer D",
+      "item_description": "30 Christmas tumblers, logo front / first name back, black, detailed",
+      "quantity": 30,
+      "total_cad": 1211.25,
+      "status": "picked_up",
+      "due_date": "2026-11-21",
+      "notes": "All 30 cups delivered to Customer D Nov 20. Paid in full $1,211.25 by cheque. Order complete.",
+      "created_at": "2026-11-06T18:39:50+00:00",
+      "updated_at": "2026-11-20T06:14:38+00:00",
+      "payments": [
+        {
+          "id": 6,
+          "order_id": 5,
+          "amount_cad": 1211.25,
+          "method": "e-Transfer",
+          "note": "",
+          "paid_at": "2026-11-12T17:33:14+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 7,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer E",
+      "item_description": "50 custom tumblers, business logo",
+      "quantity": 50,
+      "total_cad": 1363.5,
+      "status": "picked_up",
+      "due_date": "2026-11-11",
+      "notes": "Invoice #000011. Deposit $681.75 paid Nov 3, balance $681.75 due Dec 3. Proof approved Nov 4. Gift boxes arriving Nov 9. Window given to Customer E: Nov 6-11.",
+      "created_at": "2026-11-06T18:39:50+00:00",
+      "updated_at": "2026-11-10T20:49:22+00:00",
+      "payments": [
+        {
+          "id": 1,
+          "order_id": 7,
+          "amount_cad": 681.75,
+          "method": "e-Transfer",
+          "note": "",
+          "paid_at": "2026-11-06T18:39:55+00:00"
+        },
+        {
+          "id": 4,
+          "order_id": 7,
+          "amount_cad": 681.75,
+          "method": "e-Transfer",
+          "note": "",
+          "paid_at": "2026-11-10T20:49:22+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 8,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer F",
+      "item_description": "Donation gift basket: 2 engraved cups + 4 slate coasters",
+      "quantity": 1,
+      "total_cad": null,
+      "status": "picked_up",
+      "due_date": "2026-12-01",
+      "notes": "Cup design picks (2 of 4) still owed. Coaster set: peak, pine, sun, wheat \u2014 wildlife photos (photo engraving). Gift baskets arrived Nov 2, gift boxes arriving Nov 9. 4 coasters DONE Nov 27, ~14 min each (dense greyscale). Cups not yet engraved \u2014 the owner to send details, then value the basket.",
+      "created_at": "2026-11-06T18:39:50+00:00",
+      "updated_at": "2026-12-07T16:36:30+00:00",
+      "payments": [],
+      "steps": []
+    },
+    {
+      "id": 9,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer G",
+      "item_description": "12 slate coasters, same Customer G logo, simple",
+      "quantity": 12,
+      "total_cad": 108.0,
+      "status": "picked_up",
+      "due_date": null,
+      "notes": "3 sets of 4 at $36. Laser-ready file: test-logo-laser-ready-outline.png (black = engrave, letters filled solid with a white outline gap around the logo letters so they stand out from the legs). Slate preview: test-logo-slate-preview-outline.png. Test on a spare coaster first. Quote send / customer reply unconfirmed. Business cards question may be the same customer.",
+      "created_at": "2026-11-06T18:39:50+00:00",
+      "updated_at": "2026-11-25T21:06:22+00:00",
+      "payments": [
+        {
+          "id": 2,
+          "order_id": 9,
+          "amount_cad": 108.0,
+          "method": "e-Transfer",
+          "note": "",
+          "paid_at": "2026-11-07T00:28:22+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 10,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer H",
+      "item_description": "Rosse key chain",
+      "quantity": 1,
+      "total_cad": 10.0,
+      "status": "picked_up",
+      "due_date": "2026-11-07",
+      "notes": "",
+      "created_at": "2026-11-06T22:54:47+00:00",
+      "updated_at": "2026-11-07T21:07:47+00:00",
+      "payments": [
+        {
+          "id": 3,
+          "order_id": 10,
+          "amount_cad": 10.0,
+          "method": "Cash",
+          "note": "",
+          "paid_at": "2026-11-07T06:56:48+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 12,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer I",
+      "item_description": "4 custom cups and 2 yetis",
+      "quantity": 6,
+      "total_cad": 165.0,
+      "status": "picked_up",
+      "due_date": null,
+      "notes": "second size for the other yetis",
+      "created_at": "2026-11-08T21:33:04+00:00",
+      "updated_at": "2026-11-12T17:33:33+00:00",
+      "payments": [
+        {
+          "id": 5,
+          "order_id": 12,
+          "amount_cad": 165.0,
+          "method": "e-Transfer",
+          "note": "",
+          "paid_at": "2026-11-12T17:33:01+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 13,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer J",
+      "item_description": "2 cups 4 coasters?",
+      "quantity": 1,
+      "total_cad": null,
+      "status": "paid_ready",
+      "due_date": "2027-01-25",
+      "notes": "",
+      "created_at": "2026-11-10T17:55:01+00:00",
+      "updated_at": "2026-11-10T20:14:26+00:00",
+      "payments": [],
+      "steps": []
+    },
+    {
+      "id": 14,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer K",
+      "item_description": "Custom Tumblers",
+      "quantity": 25,
+      "total_cad": 726.75,
+      "status": "picked_up",
+      "due_date": "2026-12-23",
+      "notes": "Invoice #000014 SENT Nov 23, 2026 \u2014 $726.75 (25 cups, 5% bulk discount). Terms: 50% deposit $363.38 due Dec 23, 2026; balance $363.37 due Jan 22, 2027. Deposit PAID by e-Transfer Nov 29, 2026 (reference removed in test data). the owner confirmed Dec 7: Customer K paid ONCE by e-Transfer only \u2014 NO cash payment from them, do not apply the $363.40 cash in Square to this order. 25 BLACK cups engraved on the weekend (Dec 5\u20136), ready for pickup Dec 9. Invoice message still says 'Payment in full before engraving begins' \u2014 contradicts the split, fix the line. Balance $363.37 PAID by cheque Dec 9, 2026 \u2014 paid in full ($726.75). Picked up Dec 9, 2026.",
+      "created_at": "2026-11-12T20:40:19+00:00",
+      "updated_at": "2026-12-09T22:00:00+00:00",
+      "payments": [
+        {
+          "id": 14,
+          "order_id": 14,
+          "amount_cad": 363.38,
+          "method": "e-Transfer",
+          "note": "",
+          "paid_at": "2026-12-07T16:38:49+00:00"
+        },
+        {
+          "id": 15,
+          "order_id": 14,
+          "amount_cad": 363.37,
+          "method": "Cheque",
+          "note": "",
+          "paid_at": "2026-12-09T22:00:00+00:00"
+        }
+      ],
+      "steps": [
+        {
+          "id": 1,
+          "order_id": 14,
+          "label": "Get logo",
+          "done": false,
+          "sort_order": 0,
+          "created_at": "2026-11-12T20:40:45+00:00"
+        },
+        {
+          "id": 2,
+          "order_id": 14,
+          "label": "confirm he likes what it looks like",
+          "done": false,
+          "sort_order": 1,
+          "created_at": "2026-11-12T20:40:54+00:00"
+        },
+        {
+          "id": 3,
+          "order_id": 14,
+          "label": "get deposit",
+          "done": false,
+          "sort_order": 2,
+          "created_at": "2026-11-12T20:41:00+00:00"
+        },
+        {
+          "id": 4,
+          "order_id": 14,
+          "label": "finish order",
+          "done": false,
+          "sort_order": 3,
+          "created_at": "2026-11-12T20:41:05+00:00"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer L",
+      "item_description": "1x 20oz tumbler, brownish / off-road, 'Dr. Example' in Playball font, one side",
+      "quantity": 1,
+      "total_cad": 67.0,
+      "status": "picked_up",
+      "due_date": null,
+      "notes": "Delivered Nov 26 \u2014 left at a medical clinic front desk; Customer L confirmed receipt by text.",
+      "created_at": "2026-11-17T17:27:12+00:00",
+      "updated_at": "2026-11-27T13:27:18+00:00",
+      "payments": [
+        {
+          "id": 8,
+          "order_id": 15,
+          "amount_cad": 67.0,
+          "method": "e-Transfer",
+          "note": "",
+          "paid_at": "2026-11-20T03:44:48+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 16,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer C",
+      "item_description": "4 custom cups",
+      "quantity": 4,
+      "total_cad": 135.0,
+      "status": "picked_up",
+      "due_date": "2026-11-19",
+      "notes": "",
+      "created_at": "2026-11-17T17:32:52+00:00",
+      "updated_at": "2026-11-20T06:14:39+00:00",
+      "payments": [
+        {
+          "id": 9,
+          "order_id": 16,
+          "amount_cad": 135.0,
+          "method": "e-Transfer",
+          "note": "",
+          "paid_at": "2026-11-20T06:14:39+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 17,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer M",
+      "item_description": "4 door sign plates 8x2, 2 Clean utilities + 2 Soiled utilities",
+      "quantity": 4,
+      "total_cad": 32.0,
+      "status": "paid_ready",
+      "due_date": null,
+      "notes": "Invoice #000015 SENT Nov 25, 2026 \u2014 $32, made out to Customer M. Contact: Customer M, customer-m@example.com. PATIKIL 8x2 plates ordered Nov 23 ($39.39), arriving Dec 10. Check plate material on arrival (ABS = do NOT laser); 8in plates need the slide extension. One other contact is out; their quotes are moot.",
+      "created_at": "2026-11-18T22:00:03+00:00",
+      "updated_at": "2026-12-07T16:37:14+00:00",
+      "payments": [
+        {
+          "id": 13,
+          "order_id": 17,
+          "amount_cad": 32.0,
+          "method": "Card",
+          "note": "",
+          "paid_at": "2026-12-07T16:37:14+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 18,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer N",
+      "item_description": "Dog tags (front & back)",
+      "quantity": 2,
+      "total_cad": 26.0,
+      "status": "picked_up",
+      "due_date": null,
+      "notes": "Awaiting pickup and payment, engraved Nov 23",
+      "created_at": "2026-11-23T17:58:54+00:00",
+      "updated_at": "2026-11-30T20:32:56+00:00",
+      "payments": [
+        {
+          "id": 12,
+          "order_id": 18,
+          "amount_cad": 30.0,
+          "method": "Cash",
+          "note": "",
+          "paid_at": "2026-11-30T20:32:56+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 19,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer D",
+      "item_description": "1 custom tumbler, organisation logo front / first name back, black, detailed",
+      "quantity": 1,
+      "total_cad": 42.0,
+      "status": "awaiting_payment",
+      "due_date": "2026-11-25",
+      "notes": "Invoice #000016 SENT Nov 25, 2026 \u2014 $42, due Nov 25. Cup delivered to Customer D Nov 25. Cheque to be mailed, NOT yet received \u2014 do not log as paid until it arrives. Customer D's previous contact's last day Nov 25; future Customer D contacts (customer-d@example.com).",
+      "created_at": "2026-11-25T21:39:16+00:00",
+      "updated_at": "2026-11-25T21:39:16+00:00",
+      "payments": [],
+      "steps": []
+    },
+    {
+      "id": 20,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer O",
+      "item_description": "25 cups",
+      "quantity": 25,
+      "total_cad": 726.75,
+      "status": "picked_up",
+      "due_date": "2026-11-30",
+      "notes": "",
+      "created_at": "2026-11-27T18:33:57+00:00",
+      "updated_at": "2026-11-30T17:26:06+00:00",
+      "payments": [
+        {
+          "id": 10,
+          "order_id": 20,
+          "amount_cad": 726.75,
+          "method": "e-Transfer",
+          "note": "",
+          "paid_at": "2026-11-27T18:44:28+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 21,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer P",
+      "item_description": "Custom Coaster",
+      "quantity": 4,
+      "total_cad": 45.0,
+      "status": "done",
+      "due_date": null,
+      "notes": "",
+      "created_at": "2026-11-29T02:53:20+00:00",
+      "updated_at": "2026-11-30T20:32:30+00:00",
+      "payments": [
+        {
+          "id": 11,
+          "order_id": 21,
+          "amount_cad": 45.0,
+          "method": "e-Transfer",
+          "note": "",
+          "paid_at": "2026-11-30T20:32:30+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 22,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer Q",
+      "item_description": "Custom metal sign, 6x12 black anodized aluminum, 'Mr & Mrs Example' baseball design (pitcher + batter silhouettes, heart)",
+      "quantity": 1,
+      "total_cad": null,
+      "status": "quote",
+      "due_date": null,
+      "notes": "First sign. Size settled 6x12. Material: LOYORTY 6x12 black anodized 4-pack, $76.13 CAD at Bearings Canada, NOT ordered yet. Design photo is cropped, both players' heads cut off, need full uncropped design file from Customer Q before mock-up. Design flips to silver-white on black, needs her approval on mock-up before cutting. Price held until test engrave gives real time (formula $45-55). Do not promise outdoor permanence.",
+      "created_at": "2026-12-07T16:33:34+00:00",
+      "updated_at": "2026-12-07T16:33:34+00:00",
+      "payments": [],
+      "steps": []
+    },
+    {
+      "id": 23,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer N",
+      "item_description": "4 custom tumblers, detailed logo",
+      "quantity": 4,
+      "total_cad": 155.0,
+      "status": "awaiting_payment",
+      "due_date": null,
+      "notes": "First cup $50, $35 after that (detailed logo): $50+$35+$35+$35 = $155. Corrected Dec 7 \u2014 was $190, the owner had quoted a 5th cup by mistake. Sheet row also corrected to $155 Dec 7. Payment method unknown, confirm how she paid. 4 PURPLE tumblers, being engraved Dec 9, 2026.",
+      "created_at": "2026-12-07T16:34:47+00:00",
+      "updated_at": "2026-12-09T18:49:03+00:00",
+      "payments": [],
+      "steps": []
+    },
+    {
+      "id": 24,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer R",
+      "item_description": "200 metal business cards, double-sided, detailed, blue anodized aluminum, silver engraving",
+      "quantity": 200,
+      "total_cad": 323.0,
+      "status": "quote",
+      "due_date": null,
+      "notes": "Quoted $323 for 200 detailed double-sided cards. Boss: the manager, Financial Advisor. Blue anodized, silver engraving; back cannot stay white. Three blue shades ordered Dec 2 (DEFANEX $71.81, YOKIVE $36.32, uxcell $90.42) due Dec 7; shade test 4-5 PM Dec 7, compare against the manager's paper card, check thickness (uxcell ~half the 0.04in requested). Hex code still not sent by Customer R. Turnaround unanswered. Use ONLY the owner's two supplied logos, unchanged, black-and-white, black engraves. Proof = photo of real test card, never a draft.",
+      "created_at": "2026-12-07T16:38:46+00:00",
+      "updated_at": "2026-12-07T16:38:46+00:00",
+      "payments": [],
+      "steps": []
+    },
+    {
+      "id": 25,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer S",
+      "item_description": "Glass engraving",
+      "quantity": 1,
+      "total_cad": null,
+      "status": "quote",
+      "due_date": null,
+      "notes": "Engrave glass",
+      "created_at": "2026-12-08T20:50:02+00:00",
+      "updated_at": "2026-12-08T20:50:02+00:00",
+      "payments": [],
+      "steps": []
+    },
+    {
+      "id": 26,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer T",
+      "item_description": "Dog tag, front and back engraving",
+      "quantity": 1,
+      "total_cad": 15.0,
+      "status": "picked_up",
+      "due_date": null,
+      "notes": "Yellow tag. Front and back included. Flat $15 per tag (new flat price Dec 9 \u2014 was $16 for detailed front-and-back, like the earlier pet tags Sept 26, 2026). Paid $15 cash Dec 9, 2026. Picked up Dec 9, 2026.",
+      "created_at": "2026-12-08T20:50:24+00:00",
+      "updated_at": "2026-12-09T22:00:00+00:00",
+      "payments": [
+        {
+          "id": 16,
+          "order_id": 26,
+          "amount_cad": 15.0,
+          "method": "Cash",
+          "note": "",
+          "paid_at": "2026-12-09T22:00:00+00:00"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "id": 28,
+      "created_by": "679c30a7-dd85-48b3-a58d-f2ad45f50c33",
+      "customer_name": "Customer U",
+      "item_description": "Black house keychains \u2014 realty office 2027",
+      "quantity": 1,
+      "total_cad": null,
+      "status": "quote",
+      "due_date": null,
+      "notes": "A realty office. Black house keychains for 2027 season \u2014 black house tag + black chain + black split ring. 3 designs sent Dec 4, 2026, awaiting her pick. Quantity TBD. No price agreed yet (standard keychain rates $10 simple / $13 detailed, +$3 front & back). Blanks already bought: 100 GEKTIMER black house tags + 50 black chain kits (AliExpress $32.98, Dec 4), arriving Dec 12\u201320 \u2014 only 50 complete keychains until more kits are bought.",
+      "created_at": "2026-12-09T18:46:34+00:00",
+      "updated_at": "2026-12-09T18:46:34+00:00",
+      "payments": [],
+      "steps": []
+    }
+  ],
+  "stock_items": [
+    {
+      "id": 1,
+      "item": "20oz tumbler",
+      "colour": "Black",
+      "on_hand": 24,
+      "updated_at": "2026-12-09T19:00:00+00:00"
+    },
+    {
+      "id": 2,
+      "item": "20oz tumbler",
+      "colour": "Purple",
+      "on_hand": 11,
+      "updated_at": "2026-12-10T08:00:00+00:00"
+    }
+  ]
+}
