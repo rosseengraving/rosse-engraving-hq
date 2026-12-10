@@ -1,0 +1,54 @@
+# Stock sync — every 15 minutes
+#
+# Runs scripts/stock-sync/sync.mjs, which keeps Supabase `stock_items`
+# and the "Estimate Sheet & Stock" Google Sheet (Materials Inventory
+# tab) in agreement, both ways. See docs/stock-sync-design.md.
+#
+# NOTES
+# - Scheduled workflows only run from the DEFAULT branch (main). This
+#   file is inert while it sits on dev; it starts firing after merge.
+# - GitHub's scheduler is best-effort: runs can start late (especially
+#   at the top of the hour — this cron avoids :00) and can occasionally
+#   be dropped. A missed run is harmless: the next run compares against
+#   the same baseline and applies whatever is still pending.
+# - Public-repo schedules auto-disable after 60 days without ANY repo
+#   activity. Any commit (including the sync's own, if enabled) resets
+#   the clock. The PWA is actively developed, so this is unlikely to
+#   bite — but if the sync ever goes quiet, check the Actions tab first.
+# - The job is free (public repo, ~1 minute per run, no dependencies
+#   to install). Secrets needed (repo Settings -> Secrets and variables
+#   -> Actions): SUPABASE_URL, SUPABASE_SERVICE_KEY,
+#   GOOGLE_SERVICE_ACCOUNT_JSON, GOOGLE_SHEET_ID.
+# - The service-account JSON and the service_role key are secrets.
+#   They are NEVER printed: the script logs counts and row numbers only.
+
+name: Stock sync
+
+on:
+  schedule:
+    # Every 15 minutes, off the top of the hour: :07, :22, :37, :52 UTC.
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch: # manual run from the Actions tab (for testing)
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run stock sync
+        run: node scripts/stock-sync/sync.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
