@@ -354,7 +354,7 @@ export async function createOrder({ customerName, itemDescription, stockItemId, 
       total_cad: totalCad === '' || totalCad === null ? null : Number(totalCad),
       status: 'quote',
       due_date: dueDate || null,
-      notes: notes ? notes.trim() : null
+      notes: notes ? notes.trim() : '' // column is NOT NULL
     })
     .select()
     .single()
@@ -373,7 +373,7 @@ export async function updateOrder(id, fields) {
     patch.total_cad = fields.totalCad === '' || fields.totalCad === null ? null : Number(fields.totalCad)
   if (fields.status !== undefined) patch.status = fields.status
   if (fields.dueDate !== undefined) patch.due_date = fields.dueDate || null
-  if (fields.notes !== undefined) patch.notes = fields.notes ? fields.notes.trim() : null
+  if (fields.notes !== undefined) patch.notes = fields.notes ? fields.notes.trim() : ''
   const { data, error } = await supabase
     .from('orders')
     .update(patch)

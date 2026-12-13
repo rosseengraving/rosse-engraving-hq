@@ -13,6 +13,7 @@ import Stock from './screens/Stock'
 import Turnaround from './screens/Turnaround'
 import Review from './screens/Review'
 import People from './screens/People'
+import Prices from './screens/Prices'
 
 // Read a value out of the URL hash (e.g. #access-request=<id> or
 // #access_token=...&type=invite). The hash is used for both the invite
@@ -27,7 +28,8 @@ const hashParam = (name) => {
 const TABS = [
   { id: 'pipeline', label: 'Orders', icon: '▦' },
   { id: 'stock', label: 'Stock', icon: '▤' },
-  { id: 'check', label: 'Can we do it?', icon: '?' },
+  { id: 'check', label: 'Check', icon: '?' },
+  { id: 'prices', label: 'Prices', icon: '$' },
   { id: 'review', label: 'Review', icon: '≡' },
   { id: 'people', label: 'People', icon: '◉' },
   { id: 'help', label: 'Help', icon: '✦' },
@@ -39,8 +41,17 @@ const TABS = [
 // resets the timer. The timer keeps running while the app is minimised
 // (that counts as inactive), so coming back after 30 minutes asks you to
 // sign in again instead of leaving business data open on a shared phone.
-const IDLE_WARN_MS = 25 * 60 * 1000
-const IDLE_LIMIT_MS = 30 * 60 * 1000
+// Test override: localStorage hq-idle-warn-ms / hq-idle-limit-ms shorten
+// the timers for stress tests. Bounded so a stray value can never lock
+// anyone out instantly or disable the logout.
+const idleOverride = (key, fallback) => {
+  try {
+    const v = Number(window.localStorage.getItem(key))
+    return v >= 2000 && v <= fallback ? v : fallback
+  } catch { return fallback }
+}
+const IDLE_WARN_MS = idleOverride('hq-idle-warn-ms', 25 * 60 * 1000)
+const IDLE_LIMIT_MS = Math.max(IDLE_WARN_MS + 1000, idleOverride('hq-idle-limit-ms', 30 * 60 * 1000))
 const SESSION_TIMEOUT_MS = 8000
 
 export default function App() {
@@ -392,7 +403,8 @@ export default function App() {
         {effectiveTab === 'pipeline' && <Pipeline orders={orders} stock={stock} role={role} refresh={refresh} />}
         {effectiveTab === 'stock' && <Stock stock={stock} role={role} refresh={refresh} />}
         {effectiveTab === 'check' && <Turnaround stock={stock} orders={orders} role={role} />}
-        {effectiveTab === 'review' && <Review orders={orders} />}
+        {effectiveTab === 'prices' && <Prices />}
+        {effectiveTab === 'review' && <Review orders={orders} members={members} role={role} currentUserId={user.id} />}
         {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} highlightRequestId={highlightRequestId} />}
         {effectiveTab === 'help' && <Help />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('pipeline')} />}

@@ -60,6 +60,8 @@ export default function Auth({ onSignedIn }) {
       return "That username or password didn't match. Check them and try again."
     if (/too many requests/i.test(message))
       return 'Too many tries — wait a few minutes, then try again.'
+    if (/network|fetch|failed to fetch|load failed/i.test(message))
+      return "Can't reach the server. Check your connection and try again."
     return message
   }
 

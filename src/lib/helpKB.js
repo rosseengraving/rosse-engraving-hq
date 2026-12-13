@@ -23,7 +23,7 @@ export const HELP_ENTRIES = [
       'add a order', 'add an order', 'enter an order', 'put in an order',
       'add', 'order', 'new job', 'customer order'
     ],
-    intro: 'Here is how to add an order.',
+    intro: '',
     steps: [
       'Tap the Orders tab at the bottom.',
       'Tap the "+ Add order" button.',
@@ -41,7 +41,7 @@ export const HELP_ENTRIES = [
       'took money', 'got paid', 'cash', 'e-transfer', 'etransfer', 'cheque',
       'card payment', 'deposit', 'part payment', 'pay', 'money in', 'mark paid'
     ],
-    intro: 'Here is how to record a payment on an order.',
+    intro: '',
     steps: [
       'Tap the Orders tab and tap the order to open it.',
       'Scroll down to "Record a payment".',
@@ -76,7 +76,7 @@ export const HELP_ENTRIES = [
       'how many cups', 'blanks left', 'stock', 'what do we have', 'inventory',
       'how many do we have', 'do we have any'
     ],
-    intro: 'Here is how to check stock.',
+    intro: '',
     steps: [
       'Tap the Stock tab at the bottom.',
       'Each item shows its colour and a big number under "On hand". That number is how many you have right now.'
@@ -92,7 +92,7 @@ export const HELP_ENTRIES = [
       'fix stock', 'stock number wrong', 'count is wrong', 'count wrong',
       'adjust stock', 'change stock count', 'update stock', 'change the count'
     ],
-    intro: 'Here is how to set a stock count to the true number.',
+    intro: '',
     steps: [
       'Tap the Stock tab.',
       'Find the item, then tap "Set count..." under it.',
@@ -109,7 +109,7 @@ export const HELP_ENTRIES = [
       'add item to stock', 'add tumbler', 'add a tumbler', 'add coaster',
       'new item', 'stock item'
     ],
-    intro: 'Here is how to add a new stock item.',
+    intro: '',
     steps: [
       'Tap the Stock tab.',
       'Tap the "+ Add stock item" button.',
@@ -129,9 +129,9 @@ export const HELP_ENTRIES = [
       'can we fit', 'can we fit this in', 'how long', 'when can we do it',
       'do we have enough', 'check if we can'
     ],
-    intro: 'Use the "Can we do it?" tab before you say yes to a customer. It checks your blanks and the jobs already in line.',
+    intro: 'Check before you say yes to a customer.',
     steps: [
-      'Tap the "Can we do it?" tab at the bottom.',
+      'Tap the Check tab at the bottom.',
       'Pick which blank the job needs.',
       'Type how many the customer wants.',
       'Pick Simple or Detailed.',
@@ -148,7 +148,7 @@ export const HELP_ENTRIES = [
       'how much money', 'made this month', 'how are we doing', 'totals',
       'how much did we earn', 'money', 'monthly'
     ],
-    intro: 'Here is how to read the monthly review.',
+    intro: '',
     steps: [
       'Tap the Review tab at the bottom.',
       'Pick the month you want to look at.',
@@ -164,7 +164,7 @@ export const HELP_ENTRIES = [
       'add someone', 'invite', 'add a team member', 'add user', 'new user',
       'add mom', 'add sales', 'invite person', 'invite someone', 'send invite'
     ],
-    intro: 'Here is how to add a person to the team. Only the owner can do this.',
+    intro: '',
     steps: [
       'Tap the People tab at the bottom.',
       'Tap the "+ Invite person" button.',
@@ -183,7 +183,7 @@ export const HELP_ENTRIES = [
       'signup', 'register', 'i need access', 'need access', 'get an account',
       'how do i join', 'join', 'access'
     ],
-    intro: 'Here is how to ask for access to the app.',
+    intro: '',
     steps: [
       'Open the app and go to the sign-in screen.',
       'Tap "Don\'t have an account? Request access".',
@@ -201,7 +201,7 @@ export const HELP_ENTRIES = [
       'what can sales do', 'permissions', 'what can i do', 'who can delete',
       'who can change prices', 'what can the owner do', 'access', 'can sales'
     ],
-    intro: 'There are three roles. Here is what each one can do.',
+    intro: 'Three roles:',
     steps: [
       'Owner: everything, including adding and removing people. There is only one owner.',
       'Co-owner: everything the owner can do, except managing people.',
@@ -216,7 +216,7 @@ export const HELP_ENTRIES = [
       'install app', 'install the app', 'install', 'get the app', 'download the app',
       'download app', 'install the app on my phone'
     ],
-    intro: 'Installing puts Rosse HQ on your home screen or desktop, like a normal app. It is free and takes less than a minute. Pick your device below.',
+    intro: 'Free, under a minute. Pick your device:',
     steps: [
       'iPhone: open the app in Safari, tap the Share button at the bottom, then tap "Add to Home Screen", then "Add".',
       'Android: open the app in Chrome, tap the three dots at the top right, then tap "Install app".',
@@ -232,14 +232,14 @@ export const HELP_ENTRIES = [
       'add to home screen', 'install on my phone', 'safari', 'install app',
       'on my iphone', 'on iphone', 'my iphone'
     ],
-    intro: 'Here is how to install the app on an iPhone. Use Safari, the blue compass app. It does not work from Chrome on an iPhone.',
+    intro: '',
     steps: [
       'Open this app in Safari.',
       'Tap the Share button at the bottom. It is a square with an arrow pointing up.',
       'Scroll down the list and tap "Add to Home Screen".',
       'Tap "Add" at the top right. Done. The Rosse HQ icon is now on your home screen.'
     ],
-    note: 'Installing is free and takes less than a minute. It does not change anything about your account.'
+    note: 'Your account does not change.'
   },
   {
     id: 'install-android',
@@ -249,14 +249,14 @@ export const HELP_ENTRIES = [
       'install on my phone', 'chrome phone', 'install app', 'galaxy',
       'on android', 'my android'
     ],
-    intro: 'Here is how to install the app on an Android phone or tablet. Use Chrome.',
+    intro: '',
     steps: [
       'Open this app in Chrome on your phone or tablet.',
       'Tap the three dots at the top right.',
       'Tap "Install app". On some phones it says "Add to Home screen" instead. Tap that.',
       'Tap "Install" in the box that pops up. Done. The Rosse HQ icon is now on your home screen.'
     ],
-    note: 'Installing is free and takes less than a minute. It does not change anything about your account.'
+    note: 'Your account does not change.'
   },
   {
     id: 'install-pc',
@@ -267,14 +267,14 @@ export const HELP_ENTRIES = [
       'install on windows', 'install on mac', 'on my computer', 'on the computer',
       'computer', 'my computer', 'on a computer'
     ],
-    intro: 'Here is how to install the app on a Windows PC or a Mac. Use Chrome or Edge.',
+    intro: '',
     steps: [
       'Open this app in Chrome or Edge on your computer.',
       'Look at the right end of the address bar for a small icon of a computer with a down arrow, and click it. If you do not see it, click the three dots at the top right, then click "Install Rosse Engraving HQ".',
       'Click "Install" in the box that pops up.',
       'Done. Rosse HQ now has its own icon on your desktop and in your Start menu or Applications folder, and opens like a normal app.'
     ],
-    note: 'Installing is free and takes less than a minute. It does not change anything about your account.'
+    note: 'Your account does not change.'
   },
   {
     id: 'sign-in',
@@ -283,7 +283,7 @@ export const HELP_ENTRIES = [
       'sign in', 'log in', 'login', 'signin', 'sign-in', 'sign on',
       'how to sign in', 'get in', 'logon'
     ],
-    intro: 'Here is how to sign in.',
+    intro: '',
     steps: [
       'Type your username. If you joined by email invite and have not set a username yet, type the email you were invited with instead.',
       'Type your password.',
@@ -315,7 +315,7 @@ export const HELP_ENTRIES = [
       'sign out', 'log out', 'logout', 'signout', 'sign-out', 'logoff',
       'sign off'
     ],
-    intro: 'Here is how to sign out.',
+    intro: '',
     steps: [
       'Look at the top of the screen, next to your name.',
       'Tap the "Sign out" button.'
@@ -331,7 +331,7 @@ export const HELP_ENTRIES = [
       'update order', 'change an order', 'correct order', 'change notes',
       'edit details'
     ],
-    intro: 'Here is how to edit an order.',
+    intro: '',
     steps: [
       'Tap the Orders tab and tap the order to open it.',
       'Scroll down to "Edit order" and tap "Edit details".',
@@ -347,7 +347,7 @@ export const HELP_ENTRIES = [
       'delete order', 'delete an order', 'remove order', 'remove an order',
       'delete', 'get rid of an order'
     ],
-    intro: 'Here is how to delete an order. Only the owner or co-owner can do this.',
+    intro: '',
     steps: [
       'Tap the Orders tab and tap the order to open it.',
       'Scroll to the bottom.',
@@ -364,7 +364,7 @@ export const HELP_ENTRIES = [
       'add a production step', 'checklist', 'add task', 'add a task',
       'new step', 'steps'
     ],
-    intro: 'Here is how to add a production step to an order.',
+    intro: '',
     steps: [
       'Tap the Orders tab and tap the order to open it.',
       'Scroll down to "Production steps".',
@@ -382,7 +382,7 @@ export const HELP_ENTRIES = [
       'tick a step', 'check a step', 'done step', 'tick the box',
       'check the box', 'mark done'
     ],
-    intro: 'Here is how to tick off a production step when it is done.',
+    intro: '',
     steps: [
       'Tap the Orders tab and tap the order to open it.',
       'Scroll down to "Production steps".',
@@ -398,7 +398,7 @@ export const HELP_ENTRIES = [
       'find customer', 'where is the order', 'find a customer', 'look for an order',
       'search for an order', 'locate order'
     ],
-    intro: 'Here is how to find an order.',
+    intro: '',
     steps: [
       'Tap the Orders tab.',
       'Type the customer name, the item, or a word from the notes in the search box at the top.',
@@ -414,7 +414,7 @@ export const HELP_ENTRIES = [
       'what does paid ready mean', 'statuses', 'what do the statuses mean',
       'status meaning', 'what is in production', 'what is picked up'
     ],
-    intro: 'There are seven statuses. Here is what each one means.',
+    intro: 'Seven statuses:',
     steps: [
       'Quote: you gave a price but the customer has not said yes yet.',
       'Awaiting payment: the customer said yes, and you are waiting for the money.',
@@ -434,7 +434,7 @@ export const HELP_ENTRIES = [
       'delete person', 'remove user', 'remove a team member', 'take someone off',
       'kick off', 'remove member'
     ],
-    intro: 'Here is how to remove a person from the team. Only the owner can do this.',
+    intro: '',
     steps: [
       'Tap the People tab.',
       'Find the person in the list.',
@@ -452,26 +452,59 @@ export const HELP_ENTRIES = [
       'won\'t open', 'nothing loads', 'stuck', 'loading', 'cant load',
       'cannot load', 'white screen', 'frozen'
     ],
-    intro: 'Try these steps when the app will not load or shows nothing.',
+    intro: 'App will not load:',
     steps: [
       'Check your connection. Make sure Wi-Fi or mobile data is on.',
       'Close the app fully and open it again.',
       'If it still will not load, close the browser tab and open the app from its icon or link again.',
       'If it still does not work, tell Landon what you see on the screen.'
     ],
-    note: 'The app needs a connection to load orders and stock. Once it is loaded, it can keep working for a while with a bad connection.'
+    note: 'Orders and stock need a connection to load.'
+  },
+  {
+    id: 'prices',
+    question: 'What are the prices?',
+    keywords: ['prices', 'price list', 'how much', 'what do we charge', 'quote', 'cost'],
+    intro: 'Prices tab at the bottom. Current list, CAD.',
+    steps: [
+      'Quote only the listed prices.',
+      'Custom or unusual jobs go through Landon before any number is promised.'
+    ]
+  },
+  {
+    id: 'commission',
+    question: 'How does commission work?',
+    keywords: ['commission', 'my cut', 'what do i earn', 'earned', 'pending commission', '15%', '10%'],
+    intro: '15% on a new customer\'s first order, 10% on repeats.',
+    steps: [
+      'Review tab shows your estimate: earned and pending.',
+      'Earned means the customer paid in full. Pending means priced but not paid in full yet.',
+      'Orders Landon has not priced yet show no estimate.'
+    ],
+    note: 'Estimate from app data. If you and Landon agreed different terms, the agreement wins.'
+  },
+  {
+    id: 'reserved-stock',
+    question: 'What does reserved stock mean?',
+    keywords: ['reserved', 'available', 'short by', 'stock short', 'negative stock'],
+    intro: 'Open orders reserve blanks.',
+    steps: [
+      'On hand is what is physically here.',
+      'Available is on hand minus what open orders have reserved. Promise from Available.',
+      'Picked up takes the blanks out of stock. Cancelled releases the reservation.',
+      'Available below zero means more is promised than is on hand.'
+    ]
   }
 ]
 
 // The questions shown as quick-tap chips on the Help screen.
 export const HELP_SUGGESTIONS = [
   'How do I add an order?',
-  'How do I record a payment?',
+  'What are the prices?',
+  'How does commission work?',
   'How do I check stock?',
   'Can we do this job?',
-  'How do I install the app?',
-  "I can't sign in",
-  'How do I ask for access to the app?'
+  "I can't sign in"
 ]
 
 // Words that carry no meaning on their own, ignored when scoring
@@ -539,7 +572,7 @@ export function findHelpAnswer(rawText) {
 // The fallback answer: plain about not having it, plus every topic.
 export const FALLBACK_ANSWER = {
   id: 'fallback',
-  intro: "I don't have that one yet. I only know about the things below.",
+  intro: "Don't have that one. Topics I cover:",
   steps: [],
   note: 'Tap a topic to see the steps, or ask Landon.',
   topics: HELP_ENTRIES.map((e) => e.question)

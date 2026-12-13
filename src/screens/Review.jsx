@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react'
-import { currentEdmontonMonth, edmontonMonth, isActiveOrder, money, PAYMENT_METHODS } from '../lib/format'
+import { currentEdmontonMonth, edmontonMonth, isActiveOrder, money, PAYMENT_METHODS, shortDate } from '../lib/format'
+import { commissionByRep, commissionForOrders } from '../lib/commission'
 import { Field } from '../components/ui'
 
-export default function Review({ orders }) {
+const daysSince = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 864e5))
+
+export default function Review({ orders, members = [], role = null, currentUserId = null }) {
   const [month, setMonth] = useState(currentEdmontonMonth())
 
   const summary = useMemo(() => {
@@ -45,6 +48,27 @@ export default function Review({ orders }) {
       outstanding
     }
   }, [orders, month])
+
+  // Awaiting-payment aging: oldest first, so stale balances surface.
+  const aging = useMemo(
+    () =>
+      orders
+        .filter((o) => o.status === 'awaiting_payment' && (o.balanceCad || 0) > 0)
+        .map((o) => ({ ...o, ageDays: daysSince(o.createdAt) }))
+        .sort((a, b) => b.ageDays - a.ageDays),
+    [orders]
+  )
+
+  // Sales sees their own commission estimate (RLS already limits their
+  // orders to their own). Owner/co-owner sees it per rep.
+  const myCommission = useMemo(
+    () => (role === 'sales' ? commissionForOrders(orders) : null),
+    [orders, role]
+  )
+  const repCommission = useMemo(
+    () => (role === 'owner' || role === 'co_owner' ? commissionByRep(orders, members) : []),
+    [orders, members, role]
+  )
 
   const [year, m] = month.split('-')
   const monthName = new Date(Number(year), Number(m) - 1, 1).toLocaleDateString('en-CA', {
@@ -122,6 +146,84 @@ export default function Review({ orders }) {
           ))
         )}
       </div>
+
+      {aging.length > 0 && (
+        <>
+          <h3 className="section-title">Awaiting payment — oldest first</h3>
+          <div className="card">
+            {aging.map((o) => (
+              <div className="kv" key={o.id}>
+                <span className="k">
+                  {o.customerName} — since {shortDate(o.createdAt)}
+                  <span style={{ color: o.ageDays >= 14 ? 'var(--bad)' : o.ageDays >= 7 ? 'var(--warn)' : undefined }}>
+                    {' '}({o.ageDays} day{o.ageDays === 1 ? '' : 's'})
+                  </span>
+                </span>
+                <span className="v">{money(o.balanceCad)}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {myCommission && (
+        <>
+          <h3 className="section-title">Your commission (estimate)</h3>
+          <div className="stats">
+            <div className="stat">
+              <div className="k">Earned</div>
+              <div className="v">{money(myCommission.earned)}</div>
+              <div className="s">paid-in-full orders</div>
+            </div>
+            <div className="stat">
+              <div className="k">Pending</div>
+              <div className="v">{money(myCommission.pending)}</div>
+              <div className="s">waiting on customer payment</div>
+            </div>
+          </div>
+          <div className="card">
+            <p style={{ marginTop: 0 }}>
+              15% on a new customer's first order, 10% on repeats. Payable once the
+              customer has paid in full.
+              {myCommission.unpriced > 0 &&
+                ` ${myCommission.unpriced} order${myCommission.unpriced === 1 ? '' : 's'} not priced yet — no estimate until Landon prices ${myCommission.unpriced === 1 ? 'it' : 'them'}.`}
+            </p>
+            {myCommission.lines.map((l) => (
+              <div className="kv" key={l.orderId}>
+                <span className="k">
+                  {l.customerName} — {l.first ? 'first order' : 'repeat'} ({Math.round(l.rate * 100)}%)
+                  {l.state === 'unpriced' ? ' · not priced yet' : l.state === 'pending' ? ' · pending' : ' · earned'}
+                </span>
+                <span className="v">{l.amount === null ? '—' : money(l.amount)}</span>
+              </div>
+            ))}
+            {myCommission.lines.length === 0 && <p style={{ margin: 0 }}>No orders yet.</p>}
+          </div>
+        </>
+      )}
+
+      {repCommission.length > 0 && (
+        <>
+          <h3 className="section-title">Commission owed by rep (estimate)</h3>
+          <div className="card">
+            <p style={{ marginTop: 0 }}>
+              15% first order per new customer, 10% repeats. Earned = customer paid in
+              full. Pending = priced but not paid in full yet.
+            </p>
+            {repCommission.map((r) => (
+              <div className="kv" key={r.member.id}>
+                <span className="k">
+                  {r.member.name}
+                  {r.unpriced > 0 && ` · ${r.unpriced} unpriced`}
+                </span>
+                <span className="v">
+                  {money(r.earned)} earned · {money(r.pending)} pending
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       {summary.completed.length > 0 && (
         <>

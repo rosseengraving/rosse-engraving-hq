@@ -31,6 +31,17 @@ export default function Stock({ stock, role, refresh }) {
         <p>What is on hand, right now — and what is actually free. Open orders reserve blanks, so Available is what you can still promise. Tap + or − to adjust after a job or a delivery.</p>
       </div>
 
+      {stock.some((s) => s.available < 0) && (
+        <Notice warn>
+          Short: {stock.filter((s) => s.available < 0).map((s) => `${s.item} (${s.colour}) by ${Math.abs(s.available)}`).join(', ')}.
+          More is promised than is on hand.
+        </Notice>
+      )}
+      {!stock.some((s) => s.available < 0) && stock.some((s) => s.available <= 5) && (
+        <Notice warn>
+          Running low: {stock.filter((s) => s.available <= 5).map((s) => `${s.item} (${s.colour}) — ${s.available} available`).join(', ')}.
+        </Notice>
+      )}
       {!editable && (
         <Notice>
           You are signed in as Sales, so stock is read-only for you. Only the owner or
@@ -59,7 +70,7 @@ export default function Stock({ stock, role, refresh }) {
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: 13, color: 'var(--muted)' }}>Available</div>
-                <div style={{ fontSize: 26, fontWeight: 700, color: s.available < 0 ? '#ff6b6b' : '#fff', lineHeight: 1.1 }}>{s.available}</div>
+                <div style={{ fontSize: 26, fontWeight: 700, color: s.available < 0 ? '#ff6b6b' : s.available <= 5 ? 'var(--warn)' : '#fff', lineHeight: 1.1 }}>{s.available}</div>
                 {s.reserved > 0 && (
                   <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
                     {s.reserved} reserved by open order{s.reserved === 1 ? '' : 's'}

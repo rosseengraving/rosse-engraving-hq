@@ -52,12 +52,16 @@ it never shows fake data.
 - **Stock** — on-hand counts with tap +/− and set-count. Owner and co-owner
   only; Sales sees it read-only. Row level security in Supabase is the real
   enforcement — the hidden buttons are only the friendly part.
-- **Can we do it?** — pick a blank, enter a quantity, choose Simple
+- **Check** (Can we do it?) — pick a blank, enter a quantity, choose Simple
   (2 min/unit) or Detailed (7 min/unit). Shows stock cover, jobs ahead, total
   engrave minutes, and a big YES or NO. It never promises or shows a date.
+- **Prices** — current price list and quoting rules (`src/lib/prices.js`;
+  update there when a price changes).
 - **Review** — monthly totals in America/Edmonton time: income received that
-  month with a per-method breakdown, orders created, what was completed, and
-  balance still outstanding.
+  month with a per-method breakdown, orders created, what was completed,
+  balance still outstanding, awaiting-payment aging, and commission
+  estimates (Sales sees their own; owner/co-owner sees per rep — 15% first
+  order per new customer, 10% repeats, `src/lib/commission.js`).
 - **People** — team list with roles. Owner only can invite or remove
   people. New people ask for access from the sign-in screen; the owner
   approves them here and they set up their own username and password

@@ -5,6 +5,16 @@ import { Field, MoneyLine, Notice, StatusPill } from '../components/ui'
 
 const ALL = 'all'
 
+// Due-date flag for open orders: overdue, or due within 2 days.
+const dueFlag = (o) => {
+  if (!o.dueDate || o.status === 'picked_up' || o.status === 'cancelled') return null
+  const due = new Date(o.dueDate + 'T23:59:59')
+  const days = Math.ceil((due - Date.now()) / 864e5)
+  if (days < 0) return { label: 'Overdue', color: 'var(--bad)' }
+  if (days <= 2) return { label: days === 0 ? 'Due today' : 'Due soon', color: 'var(--warn)' }
+  return null
+}
+
 export default function Pipeline({ orders, stock, role, refresh }) {
   const [filter, setFilter] = useState(ALL)
   const [query, setQuery] = useState('')
@@ -51,6 +61,12 @@ export default function Pipeline({ orders, stock, role, refresh }) {
       <div className="screen-head">
         <h1>Orders</h1>
         <p>{orders.length} orders · {orders.filter((o) => o.status === 'in_production').length} in production</p>
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <button className="btn primary block" onClick={() => setShowForm((v) => !v)}>
+          {showForm ? 'Close new order form' : '+ Add order'}
+        </button>
       </div>
 
       <div className="field">
@@ -104,6 +120,7 @@ export default function Pipeline({ orders, stock, role, refresh }) {
               {o.balanceCad !== null && o.balanceCad > 0 && (
                 <span>Balance <b>{money(o.balanceCad)}</b></span>
               )}
+              {dueFlag(o) && <span style={{ color: dueFlag(o).color, fontWeight: 700 }}>{dueFlag(o).label}</span>}
             </div>
           </button>
         ))
@@ -148,6 +165,8 @@ function AddOrderForm({ onSubmit, onCancel, busy, isSales, stock }) {
   const [totalCad, setTotalCad] = useState('')
   const [dueDate, setDueDate] = useState('')
   const [notes, setNotes] = useState('')
+  const picked = (stock || []).find((s) => String(s.id) === String(stockItemId)) || null
+  const shortBy = picked ? Number(quantity || 0) - picked.available : 0
 
   return (
     <form
@@ -184,6 +203,17 @@ function AddOrderForm({ onSubmit, onCancel, busy, isSales, stock }) {
             ))}
           </select>
         </Field>
+        {picked && shortBy > 0 && (
+          <p className="error" role="alert">
+            Short by {shortBy}: only {picked.available} {picked.item} ({picked.colour}) available.
+            You can still save it, but do not promise the date until more blanks land.
+          </p>
+        )}
+        {picked && shortBy <= 0 && (
+          <p className="hint" style={{ margin: '0 0 12px' }}>
+            {picked.available} available — this order reserves {Number(quantity || 0)}.
+          </p>
+        )}
         <Field label="Quantity">
           <input className="input" type="number" min="1" step="1" required value={quantity} onChange={(e) => setQuantity(e.target.value)} />
         </Field>
@@ -439,7 +469,18 @@ function OrderDetail({ order, stock, role, onBack, refresh }) {
                 ))}
               </select>
             </Field>
-            <Field label="Quantity">
+            {picked && shortBy > 0 && (
+          <p className="error" role="alert">
+            Short by {shortBy}: only {picked.available} {picked.item} ({picked.colour}) available.
+            You can still save it, but do not promise the date until more blanks land.
+          </p>
+        )}
+        {picked && shortBy <= 0 && (
+          <p className="hint" style={{ margin: '0 0 12px' }}>
+            {picked.available} available — this order reserves {Number(quantity || 0)}.
+          </p>
+        )}
+        <Field label="Quantity">
               <input className="input" type="number" min="1" step="1" required disabled={isSales} value={edit.quantity} onChange={(e) => setEdit({ ...edit, quantity: e.target.value })} />
             </Field>
             <Field label="Total (CAD)" hint={canChangePrices(role) ? undefined : 'Only the owner or co-owner can change prices.'}>

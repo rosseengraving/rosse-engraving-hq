@@ -96,7 +96,7 @@ export default function Help({ onBack }) {
 function Answer({ answer, onAsk }) {
   return (
     <div>
-      <p style={{ marginBottom: answer.steps.length ? 4 : 0 }}>{answer.intro}</p>
+      {answer.intro && <p style={{ marginBottom: answer.steps.length ? 4 : 0 }}>{answer.intro}</p>}
       {answer.steps.length > 0 && (
         <ol className="steps">
           {answer.steps.map((step, i) => (
