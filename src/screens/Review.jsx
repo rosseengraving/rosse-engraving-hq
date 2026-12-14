@@ -4,10 +4,11 @@ import { commissionByRep, commissionForOrders } from '../lib/commission'
 import { memberColor } from '../lib/colors'
 import { roleLabel } from '../lib/format'
 import { Field } from '../components/ui'
+import { addCommissionPayout, deleteCommissionPayout } from '../lib/data'
 
 const daysSince = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 864e5))
 
-export default function Review({ orders, members = [], role = null, currentUserId = null }) {
+export default function Review({ orders, members = [], role = null, currentUserId = null, payouts = [], refreshPayouts = () => {} }) {
   const [month, setMonth] = useState(currentEdmontonMonth())
 
   const summary = useMemo(() => {
@@ -89,6 +90,40 @@ export default function Review({ orders, members = [], role = null, currentUserI
       }
     })
   }, [orders, members, role, repCommission])
+
+  // Commission actually paid out (ledger). A payout tied to an order
+  // settles that order's line; lump sums settle the rep's balance.
+  const [payoutBusy, setPayoutBusy] = useState(null)
+  const [payoutError, setPayoutError] = useState('')
+  const paidByOrder = useMemo(() => {
+    const map = {}
+    for (const p of payouts) if (p.orderId) map[p.orderId] = (map[p.orderId] || 0) + p.amountCad
+    return map
+  }, [payouts])
+  const paidByMember = useMemo(() => {
+    const map = {}
+    for (const p of payouts) map[p.memberAuthId] = (map[p.memberAuthId] || 0) + p.amountCad
+    return map
+  }, [payouts])
+  const markPaid = async (memberAuthId, line) => {
+    setPayoutBusy(line.orderId); setPayoutError('')
+    try {
+      await addCommissionPayout({ memberAuthId, orderId: line.orderId, amountCad: line.amount })
+      await refreshPayouts()
+    } catch (e) {
+      setPayoutError(e.message || 'Could not record the payout. Try again.')
+    } finally { setPayoutBusy(null) }
+  }
+  const undoPayout = async (payout) => {
+    setPayoutBusy(payout.orderId || payout.id); setPayoutError('')
+    try {
+      await deleteCommissionPayout(payout.id)
+      await refreshPayouts()
+    } catch (e) {
+      setPayoutError(e.message || 'Could not undo the payout. Try again.')
+    } finally { setPayoutBusy(null) }
+  }
+  const payoutForOrder = (orderId) => payouts.find((p) => p.orderId === orderId) || null
 
   const [year, m] = month.split('-')
   const monthName = new Date(Number(year), Number(m) - 1, 1).toLocaleDateString('en-CA', {
@@ -188,12 +223,17 @@ export default function Review({ orders, members = [], role = null, currentUserI
 
       {myCommission && (
         <>
-          <h3 className="section-title">Your commission (estimate)</h3>
+          <h3 className="section-title">Your commission</h3>
           <div className="stats">
             <div className="stat">
-              <div className="k">Earned</div>
-              <div className="v">{money(myCommission.earned)}</div>
-              <div className="s">paid-in-full orders</div>
+              <div className="k">Owed to you</div>
+              <div className="v">{money(Math.max(0, myCommission.earned - (paidByMember[currentUserId] || 0)))}</div>
+              <div className="s">earned, not paid out yet</div>
+            </div>
+            <div className="stat">
+              <div className="k">Paid to you</div>
+              <div className="v">{money(paidByMember[currentUserId] || 0)}</div>
+              <div className="s">recorded payouts</div>
             </div>
             <div className="stat">
               <div className="k">Pending</div>
@@ -212,7 +252,8 @@ export default function Review({ orders, members = [], role = null, currentUserI
               <div className="kv" key={l.orderId}>
                 <span className="k">
                   {l.customerName} — {l.first ? 'first order' : 'repeat'} ({Math.round(l.rate * 100)}%)
-                  {l.state === 'unpriced' ? ' · not priced yet' : l.state === 'pending' ? ' · pending' : ' · earned'}
+                  {l.state === 'unpriced' ? ' · not priced yet' : l.state === 'pending' ? ' · pending'
+                    : paidByOrder[l.orderId] ? ` · paid ${shortDate(payoutForOrder(l.orderId)?.paidAt)}` : ' · earned, unpaid'}
                 </span>
                 <span className="v">{l.amount === null ? '—' : money(l.amount)}</span>
               </div>
@@ -222,13 +263,15 @@ export default function Review({ orders, members = [], role = null, currentUserI
         </>
       )}
 
+      {payoutError && <p className="error">{payoutError}</p>}
       {team.length > 0 && (
         <>
           <h3 className="section-title">Team — sales and commission owed</h3>
           <div className="card">
             <p style={{ marginTop: 0 }}>
-              Commission (estimate): 15% first order per new customer, 10% repeats.
-              Earned = customer paid in full. Pending = priced but not paid in full yet.
+              Commission: 15% first order per new customer, 10% repeats.
+              Owed = earned and not paid out. Pending = priced but the customer
+              has not paid in full yet.
             </p>
             {team.map(({ member: m, orderCount, salesTotal, paidTotal, commission }) => (
               <div key={m.id} style={{ borderTop: '1px solid var(--border)', padding: '10px 0' }}>
@@ -243,10 +286,39 @@ export default function Review({ orders, members = [], role = null, currentUserI
                   {orderCount} order{orderCount === 1 ? '' : 's'} · {money(salesTotal)} sold · {money(paidTotal)} paid
                 </div>
                 {commission && (
-                  <div className="row-sub">
-                    Commission owed: <b style={{ color: '#fff' }}>{money(commission.earned)} earned</b> · {money(commission.pending)} pending
-                    {commission.unpriced > 0 && ` · ${commission.unpriced} unpriced`}
-                  </div>
+                  <>
+                    <div className="row-sub">
+                      Commission owed: <b style={{ color: '#fff' }}>{money(Math.max(0, commission.earned - (paidByMember[m.authId] || 0)))}</b>
+                      {' '}· {money(paidByMember[m.authId] || 0)} paid out · {money(commission.pending)} pending
+                      {commission.unpriced > 0 && ` · ${commission.unpriced} unpriced`}
+                    </div>
+                    {commission.lines.filter((l) => l.state === 'earned').map((l) => {
+                      const payout = payoutForOrder(l.orderId)
+                      return (
+                        <div className="kv" key={l.orderId} style={{ alignItems: 'center' }}>
+                          <span className="k">
+                            {l.customerName} — {l.first ? 'first order' : 'repeat'} ({Math.round(l.rate * 100)}%)
+                            {payout ? ` · paid ${shortDate(payout.paidAt)}` : ' · unpaid'}
+                          </span>
+                          <span className="v" style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                            {money(l.amount)}
+                            {role === 'owner' && !payout && (
+                              <button className="btn small primary" disabled={payoutBusy === l.orderId}
+                                onClick={() => markPaid(m.authId, l)}>
+                                {payoutBusy === l.orderId ? 'Saving…' : 'Mark paid'}
+                              </button>
+                            )}
+                            {role === 'owner' && payout && (
+                              <button className="btn ghost small" disabled={payoutBusy === l.orderId}
+                                onClick={() => undoPayout(payout)}>
+                                Undo
+                              </button>
+                            )}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </>
                 )}
               </div>
             ))}

@@ -2,7 +2,7 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { addContact, assignContacts, deleteContact, markContacted, undoContacted, updateContact } from '../lib/data'
 import { memberColor, membersByAuthId } from '../lib/colors'
 import { Field, Notice } from '../components/ui'
-import { shortDate } from '../lib/format'
+import { edmontonDate, shortDate } from '../lib/format'
 
 export const CONTACT_STATUSES = [
   { value: 'not_contacted', label: 'Not contacted' },
@@ -53,20 +53,53 @@ export function ContactedChip({ contact }) {
 
 const canMark = (x, role, uid) =>
   x.status !== 'do_not_call' && !x.contactedBy &&
-  (role !== 'sales' || !x.assignedTo || x.assignedTo === uid)
+  (role !== 'sales' || ((!x.assignedTo || x.assignedTo === uid) && !x.reservedForEmail))
+
+// Follow-up dates are private to the assignee and owner/co-owner
+// (nextTouchDate only comes back where RLS allows), so these helpers
+// simply see no date on other reps' contacts.
+export const todayEdmonton = () => edmontonDate(new Date().toISOString())
+export const followUpState = (x, today = todayEdmonton()) =>
+  !x.nextTouchDate ? null
+    : x.nextTouchDate < today ? 'overdue'
+    : x.nextTouchDate === today ? 'today' : 'upcoming'
+export function FollowUpChip({ contact }) {
+  const state = followUpState(contact)
+  if (!state) return null
+  const label = state === 'overdue' ? `Follow up overdue · ${shortDate(contact.nextTouchDate + 'T12:00:00')}`
+    : state === 'today' ? 'Follow up today'
+    : `Follow up ${shortDate(contact.nextTouchDate + 'T12:00:00')}`
+  return (
+    <span className="creator-chip" style={state === 'overdue' ? { color: 'var(--bad)' } : state === 'today' ? { color: 'var(--warn)' } : undefined}>
+      {label}
+    </span>
+  )
+}
+
+// Reserved for someone who has not joined yet (Wade's first 10).
+// Converts to a real assignment when they finish setup.
+export function ReservedChip({ contact }) {
+  if (!contact.reservedForEmail || contact.assignedTo) return null
+  return (
+    <span className="creator-chip">
+      <span className="dot" style={{ background: contact.reservedColor || '#3b82f6' }} />
+      Reserved for {contact.reservedForName || contact.reservedForEmail}
+    </span>
+  )
+}
 const canUndo = (x, role, uid) =>
   Boolean(x.contactedBy) && (role !== 'sales' || x.contactedBy === uid)
 // Moving a card writes the contact row, so it needs edit rights
 // (own/unassigned for Sales, everything for owner/co-owner), except
 // the first-touch mark which the RPC allows the same way.
 const canMove = (x, role, uid) =>
-  role !== 'sales' || !x.assignedTo || x.assignedTo === uid
+  role !== 'sales' || ((!x.assignedTo || x.assignedTo === uid) && !x.reservedForEmail)
 
 const telHref = (phone) => `tel:${phone.replace(/[^+\d]/g, '')}`
 const smsHref = (phone) => `sms:${phone.replace(/[^+\d]/g, '')}`
 
 const FILTER_KEY = 'hq-contacts-filters'
-const DEFAULT_FILTERS = { view: 'list', scope: 'all', towns: [], priorities: [], statuses: [] }
+const DEFAULT_FILTERS = { view: 'list', scope: 'all', towns: [], priorities: [], statuses: [], followUp: '' }
 function loadFilters() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(FILTER_KEY) || '{}')
@@ -75,7 +108,8 @@ function loadFilters() {
       scope: typeof saved.scope === 'string' ? saved.scope : 'all',
       towns: Array.isArray(saved.towns) ? saved.towns : [],
       priorities: Array.isArray(saved.priorities) ? saved.priorities : [],
-      statuses: Array.isArray(saved.statuses) ? saved.statuses : []
+      statuses: Array.isArray(saved.statuses) ? saved.statuses : [],
+      followUp: ['overdue', 'today', 'upcoming'].includes(saved.followUp) ? saved.followUp : ''
     }
   } catch { return { ...DEFAULT_FILTERS } }
 }
@@ -123,7 +157,8 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
   }, [])
   const activeCount =
     (filters.scope !== 'all' ? 1 : 0) + filters.towns.length +
-    filters.priorities.length + filters.statuses.length
+    filters.priorities.length + filters.statuses.length +
+    (filters.followUp ? 1 : 0)
   const clearFilters = useCallback(() => {
     setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }))
     setShowCount(PAGE)
@@ -155,14 +190,17 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
   const matches = useCallback((x, f, q, skip) => {
     if (skip !== 'scope') {
       if (f.scope === 'mine' && x.assignedTo !== currentUserId) return false
-      if (f.scope === 'unassigned' && x.assignedTo) return false
+      if (f.scope === 'unassigned' && (x.assignedTo || x.reservedForEmail)) return false
+      if (f.scope.startsWith('reserved:') &&
+          (x.reservedForEmail || '').toLowerCase() !== f.scope.slice(9)) return false
       if (f.scope !== 'all' && f.scope !== 'mine' && f.scope !== 'unassigned' &&
-          x.assignedTo !== f.scope) return false
+          !f.scope.startsWith('reserved:') && x.assignedTo !== f.scope) return false
     }
     if (skip !== 'towns' && f.towns.length && !f.towns.includes(x.town)) return false
     if (skip !== 'priorities' && f.priorities.length && !f.priorities.includes(x.priority)) return false
     if (skip !== 'statuses' && f.statuses.length && !f.statuses.includes(x.status) &&
         !pinnedIds.has(x.id)) return false
+    if (skip !== 'followUp' && f.followUp && followUpState(x) !== f.followUp) return false
     if (q && !(haystacks.get(x.id) || '').includes(q)) return false
     return true
   }, [currentUserId, haystacks, pinnedIds])
@@ -176,28 +214,44 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
   // Counts on every chip, cross-filtered: each dimension counts what
   // you would get with the other filters as they stand.
   const counts = useMemo(() => {
-    const c = { scope: { all: 0, mine: 0, unassigned: 0 }, towns: {}, priorities: {}, statuses: {} }
+    const c = { scope: { all: 0, mine: 0, unassigned: 0 }, towns: {}, priorities: {}, statuses: {}, followUp: { overdue: 0, today: 0, upcoming: 0 } }
     for (const x of sorted) {
       if (matches(x, filters, q, 'scope')) {
         c.scope.all += 1
         if (x.assignedTo === currentUserId) c.scope.mine += 1
-        if (!x.assignedTo) c.scope.unassigned += 1
+        if (!x.assignedTo && !x.reservedForEmail) c.scope.unassigned += 1
         if (x.assignedTo) c.scope[x.assignedTo] = (c.scope[x.assignedTo] || 0) + 1
+        if (x.reservedForEmail) {
+          const k = 'reserved:' + x.reservedForEmail.toLowerCase()
+          c.scope[k] = (c.scope[k] || 0) + 1
+        }
       }
       if (x.town && matches(x, filters, q, 'towns')) c.towns[x.town] = (c.towns[x.town] || 0) + 1
       if (x.priority && matches(x, filters, q, 'priorities')) c.priorities[x.priority] = (c.priorities[x.priority] || 0) + 1
       if (matches(x, filters, q, 'statuses')) c.statuses[x.status] = (c.statuses[x.status] || 0) + 1
+      const fu = followUpState(x)
+      if (fu && matches(x, filters, q, 'followUp')) c.followUp[fu] += 1
     }
     return c
   }, [sorted, matches, filters, q, currentUserId])
 
+  const reservedPeople = useMemo(() => {
+    const map = new Map()
+    for (const x of contacts) {
+      if (x.reservedForEmail && !x.assignedTo) {
+        map.set(x.reservedForEmail.toLowerCase(),
+          { email: x.reservedForEmail, name: x.reservedForName || x.reservedForEmail, color: x.reservedColor || '#3b82f6' })
+      }
+    }
+    return [...map.values()]
+  }, [contacts])
   const towns = useMemo(
     () => [...new Set(contacts.map((x) => x.town).filter(Boolean))].sort(),
     [contacts]
   )
   const totalCounts = useMemo(() => ({
     mine: contacts.filter((x) => x.assignedTo === currentUserId).length,
-    unassigned: contacts.filter((x) => !x.assignedTo).length,
+    unassigned: contacts.filter((x) => !x.assignedTo && !x.reservedForEmail).length,
     toContact: contacts.filter((x) => x.status === 'not_contacted' && !x.contactedBy).length
   }), [contacts, currentUserId])
 
@@ -419,6 +473,12 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
             () => setFilter({ scope: filters.scope === 'mine' ? 'all' : 'mine' }))}
           {quickChip(`Unassigned (${counts.scope.unassigned})`, filters.scope === 'unassigned',
             () => setFilter({ scope: filters.scope === 'unassigned' ? 'all' : 'unassigned' }))}
+          {(counts.followUp.overdue > 0 || filters.followUp === 'overdue') &&
+            quickChip(`Follow-up overdue (${counts.followUp.overdue})`, filters.followUp === 'overdue',
+              () => setFilter({ followUp: filters.followUp === 'overdue' ? '' : 'overdue' }))}
+          {(counts.followUp.today > 0 || filters.followUp === 'today') &&
+            quickChip(`Follow up today (${counts.followUp.today})`, filters.followUp === 'today',
+              () => setFilter({ followUp: filters.followUp === 'today' ? '' : 'today' }))}
           {quickChip(`Green (${counts.priorities.should_contact || 0})`,
             filters.priorities.includes('should_contact'),
             () => toggleIn('priorities', 'should_contact'))}
@@ -441,11 +501,28 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
                 onClick={() => setFilter({ scope: 'mine' })}>Mine ({counts.scope.mine})</button>
               <button className={`chip small${filters.scope === 'unassigned' ? ' on' : ''}`}
                 onClick={() => setFilter({ scope: 'unassigned' })}>Unassigned ({counts.scope.unassigned})</button>
+              {reservedPeople.map((r) => (
+                <button key={r.email} className={`chip small${filters.scope === 'reserved:' + r.email.toLowerCase() ? ' on' : ''}`}
+                  onClick={() => setFilter({ scope: 'reserved:' + r.email.toLowerCase() })}>
+                  <span className="dot" style={{ background: r.color, marginRight: 6 }} />
+                  Reserved for {r.name} ({counts.scope['reserved:' + r.email.toLowerCase()] || 0})
+                </button>
+              ))}
               {!isSales && members.filter((m) => m.authId && m.authId !== currentUserId).map((m) => (
                 <button key={m.id} className={`chip small${filters.scope === m.authId ? ' on' : ''}`}
                   onClick={() => setFilter({ scope: m.authId })}>
                   <span className="dot" style={{ background: memberColor(m), marginRight: 6 }} />
                   {m.name || m.email} ({counts.scope[m.authId] || 0})
+                </button>
+              ))}
+            </div>
+            <div className="filter-label">Follow-up</div>
+            <div className="chiprow wrap">
+              {[['overdue', 'Overdue'], ['today', 'Due today'], ['upcoming', 'Upcoming']].map(([v, label]) => (
+                <button key={v} aria-pressed={filters.followUp === v}
+                  className={`chip small${filters.followUp === v ? ' on' : ''}`}
+                  onClick={() => setFilter({ followUp: filters.followUp === v ? '' : v })}>
+                  {label} ({counts.followUp[v]})
                 </button>
               ))}
             </div>
@@ -547,6 +624,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
             setError('')
             patchContacts((prev) => prev.map((x) => selectedIds.has(x.id)
               ? { ...x, assignedTo: assignedTo || null,
+                  reservedForEmail: null, reservedForName: null, reservedColor: null,
                   assignedName: assignee?.name || assignee?.email || null,
                   assignedColor: assignee ? memberColor(assignee) : null }
               : x))
@@ -606,7 +684,8 @@ const ContactRow = memo(function ContactRow({ contact: x, role, currentUserId, b
               <span className="dot" style={{ background: x.assignedColor || '#8a8a94' }} />
               {x.assignedName || 'Assigned'}
             </span>
-          ) : <span>Unassigned</span>}
+          ) : x.reservedForEmail ? <ReservedChip contact={x} /> : <span>Unassigned</span>}
+          <FollowUpChip contact={x} />
           <ContactedChip contact={x} />
           {x.nextStep && <span>Next: {x.nextStep}</span>}
         </div>
@@ -745,7 +824,8 @@ const PipelineCard = memo(function PipelineCard({ contact: x, role, currentUserI
               <span className="dot" style={{ background: x.assignedColor || '#8a8a94' }} />
               {x.assignedName || 'Assigned'}
             </span>
-          ) : <span>Unassigned</span>}
+          ) : x.reservedForEmail ? <ReservedChip contact={x} /> : <span>Unassigned</span>}
+          <FollowUpChip contact={x} />
           {(x.status === 'emailed' || x.status === 'called') && <span>{statusLabel(x.status)}</span>}
         </div>
       </button>
@@ -952,8 +1032,12 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
                 <span className="dot" style={{ background: contact.assignedColor || (assignee ? memberColor(assignee) : '#8a8a94') }} />
                 {contact.assignedName || assignee?.name || assignee?.email || 'Assigned'}
               </span>
-            ) : 'Unassigned'}
+            ) : contact.reservedForEmail ? <ReservedChip contact={contact} /> : 'Unassigned'}
           </span></div>
+        {contact.nextTouchDate && (
+          <div className="kv"><span className="k">Follow up</span>
+            <span className="v"><FollowUpChip contact={contact} /></span></div>
+        )}
         {contact.lastTouch && (
           <div className="kv"><span className="k">Last touch</span><span className="v">{shortDate(contact.lastTouch)}</span></div>
         )}
@@ -982,7 +1066,9 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
       </div>
 
       {!contact.canEdit && (
-        <Notice>This contact is assigned to {contact.assignedName || 'another rep'}. Their notes stay private. The contacted mark above is shared so nobody calls twice.</Notice>
+        <Notice>{contact.reservedForEmail && !contact.assignedTo
+          ? `Reserved for ${contact.reservedForName || contact.reservedForEmail}. It becomes theirs when they join the app.`
+          : `This contact is assigned to ${contact.assignedName || 'another rep'}. Their notes stay private. The contacted mark above is shared so nobody calls twice.`}</Notice>
       )}
       {contact.canEdit && (<>
       <h3 className="section-title">Status</h3>
@@ -1025,7 +1111,8 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
                 const next = assignedTo ? byAuthId[assignedTo] : null
                 act(contact,
                   { assignedTo, assignedName: next?.name || next?.email || null,
-                    assignedColor: next ? memberColor(next) : null },
+                    assignedColor: next ? memberColor(next) : null,
+                    reservedForEmail: null, reservedForName: null, reservedColor: null },
                   () => updateContact(contact.id, { assignedTo }))
               }}>
               <option value="">Unassigned</option>
@@ -1035,6 +1122,44 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
             </select>
           </Field>
         )}
+      </div>
+
+      <h3 className="section-title">Follow up</h3>
+      <div className="card">
+        <p style={{ marginTop: 0 }}>
+          {contact.nextTouchDate
+            ? <>Call back: <FollowUpChip contact={contact} /></>
+            : 'No call-back date set.'}
+        </p>
+        <div className="btnrow" style={{ flexWrap: 'wrap' }}>
+          {[['Tomorrow', 1], ['In 3 days', 3], ['Next week', 7]].map(([label, days]) => (
+            <button key={label} className="btn small" disabled={busy}
+              onClick={() => {
+                const d = new Date(todayEdmonton() + 'T12:00:00')
+                d.setDate(d.getDate() + days)
+                const value = d.toISOString().slice(0, 10)
+                act(contact, { nextTouchDate: value },
+                  () => updateContact(contact.id, { nextTouchDate: value }))
+              }}>
+              {label}
+            </button>
+          ))}
+          <input className="input" type="date" aria-label="Pick a follow-up date"
+            value={contact.nextTouchDate || ''} disabled={busy}
+            style={{ maxWidth: 190 }}
+            onChange={(e) => {
+              const value = e.target.value || null
+              act(contact, { nextTouchDate: value },
+                () => updateContact(contact.id, { nextTouchDate: value }))
+            }} />
+          {contact.nextTouchDate && (
+            <button className="btn ghost small" disabled={busy}
+              onClick={() => act(contact, { nextTouchDate: null },
+                () => updateContact(contact.id, { nextTouchDate: null }))}>
+              Clear
+            </button>
+          )}
+        </div>
       </div>
 
       <h3 className="section-title">Notes</h3>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isConfigured, supabase } from './lib/supabase'
-import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listContacts, listMembers, listOrders, listStock } from './lib/data'
+import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listCommissionPayouts, listContacts, listMembers, listOrders, listStock } from './lib/data'
 import { roleLabel } from './lib/format'
 import { useInstallPrompt } from './lib/useInstallPrompt'
 import InstallButton from './components/InstallButton'
@@ -75,6 +75,7 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(false)
   const [orders, setOrders] = useState([])
   const [contacts, setContacts] = useState([])
+  const [payouts, setPayouts] = useState([])
   const [stock, setStock] = useState([])
   const [members, setMembers] = useState([])
   const [loading, setLoading] = useState(false)
@@ -106,11 +107,12 @@ export default function App() {
     setLoading(true)
     setError('')
     try {
-      const [o, s, m, c] = await Promise.all([listOrders(), listStock(), listMembers(), listContacts().catch(() => [])])
+      const [o, s, m, c, p] = await Promise.all([listOrders(), listStock(), listMembers(), listContacts().catch(() => []), listCommissionPayouts().catch(() => [])])
       setOrders(o)
       setStock(s)
       setMembers(m)
       setContacts(c)
+      setPayouts(p)
     } catch (e) {
       setError(e.message || 'Could not load data. Check your connection and try again.')
     } finally {
@@ -127,6 +129,9 @@ export default function App() {
   }, [])
   const patchContacts = useCallback((updater) => {
     setContacts((prev) => updater(prev))
+  }, [])
+  const refreshPayouts = useCallback(async () => {
+    try { setPayouts(await listCommissionPayouts()) } catch { /* keep current */ }
   }, [])
 
   const loadSession = useCallback(async () => {
@@ -206,6 +211,7 @@ export default function App() {
         setStock([])
         setMembers([])
         setContacts([])
+        setPayouts([])
       } else {
         loadSession()
       }
@@ -225,6 +231,7 @@ export default function App() {
     setUser(null)
     setMember(null)
     setContacts([])
+    setPayouts([])
     setNeedsSetup(false)
     setHighlightRequestId(null)
     setIdleLeft(null)
@@ -391,6 +398,12 @@ export default function App() {
   const overdueCount = orders.filter((o) =>
     o.dueDate && o.status !== 'picked_up' && o.status !== 'cancelled' &&
     new Date(o.dueDate + 'T23:59:59') < new Date()).length
+  // Follow-ups due: nextTouchDate only arrives where RLS allows
+  // (assignee + owner/co-owner), so the badge is personal.
+  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Edmonton' })
+  const followUpDueCount = contacts.filter((x) =>
+    x.nextTouchDate && x.nextTouchDate <= todayStr &&
+    x.status !== 'customer' && x.status !== 'do_not_call').length
   const effectiveTab = tab === 'install' && install.installed ? 'pipeline' : tab
 
   // Invited person, signed in but not on the team yet: finish setting
@@ -444,7 +457,7 @@ export default function App() {
         {effectiveTab === 'stock' && <Stock stock={stock} role={role} refresh={refresh} />}
         {effectiveTab === 'check' && <Turnaround stock={stock} orders={orders} role={role} />}
         {effectiveTab === 'prices' && <Prices />}
-        {effectiveTab === 'review' && <Review orders={orders} members={members} role={role} currentUserId={user.id} />}
+        {effectiveTab === 'review' && <Review orders={orders} members={members} role={role} currentUserId={user.id} payouts={payouts} refreshPayouts={refreshPayouts} />}
         {effectiveTab === 'contacts' && <Contacts contacts={contacts} members={members} role={role} currentUserId={user.id} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} />}
         {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} highlightRequestId={highlightRequestId} />}
         {effectiveTab === 'help' && <Help />}
@@ -463,6 +476,9 @@ export default function App() {
             {t.label}
             {t.id === 'pipeline' && overdueCount > 0 && (
               <span className="nav-badge" aria-label={`${overdueCount} overdue`}>{overdueCount}</span>
+            )}
+            {t.id === 'contacts' && followUpDueCount > 0 && (
+              <span className="nav-badge" aria-label={`${followUpDueCount} follow-ups due`}>{followUpDueCount}</span>
             )}
           </button>
         ))}

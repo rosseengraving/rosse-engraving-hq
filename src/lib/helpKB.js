@@ -20,7 +20,7 @@ export const HELP_ENTRIES = [
     question: 'How do contacts work?',
     keywords: [
       'contact', 'contacts', 'lead', 'leads', 'call list', 'mark contacted',
-      'contacted', 'add contact', 'new contact', 'who called'
+      'contacted', 'add contact', 'new contact', 'who called', 'follow up', 'follow-up', 'call back', 'reserved'
     ],
     intro: '',
     steps: [
@@ -30,7 +30,9 @@ export const HELP_ENTRIES = [
       'Pipeline view shows the same contacts as stage columns: Not contacted, Contacted, Replied, Quoted, Customer. Tap Move on a card to change its stage.',
       'After you contact them, tap "Mark contacted". Everyone on the team sees your name and the date on that contact, so nobody calls twice.',
       'Tapped it by mistake? Tap "Undo contacted".',
-      'To add a business, tap "+ Add contact". Type the town if it is not listed. Sales contacts you add are assigned to you.'
+      'To add a business, tap "+ Add contact". Type the town if it is not listed. Sales contacts you add are assigned to you.',
+      'Need to call back later? Open the contact and set a follow-up date under Follow up. Overdue and due-today follow-ups show as chips at the top and a count on the Contacts tab.',
+      'A contact marked "Reserved for" someone is held for a person who has not joined the app yet. It becomes theirs when they finish setup.'
     ],
     note: 'Your notes on a contact are private. Only you, Landon, and a co-owner can read them.'
   },
@@ -496,8 +498,8 @@ export const HELP_ENTRIES = [
     keywords: ['commission', 'my cut', 'what do i earn', 'earned', 'pending commission', '15%', '10%'],
     intro: '15% on a new customer\'s first order, 10% on repeats.',
     steps: [
-      'Review tab shows your estimate: earned and pending.',
-      'Earned means the customer paid in full. Pending means priced but not paid in full yet.',
+      'Review tab shows what is owed to you, what has been paid to you, and what is pending.',
+      'Owed means the customer paid in full and Landon has not paid the commission out yet. Pending means priced but the customer has not paid in full.',
       'Orders Landon has not priced yet show no estimate.'
     ],
     note: 'Estimate from app data. If you and Landon agreed different terms, the agreement wins.'

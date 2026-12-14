@@ -503,6 +503,10 @@ const mapContact = (row) => ({
   assignedColor: row.assigned_color || null,
   createdBy: row.created_by || null,
   createdName: row.created_name || null,
+  reservedForEmail: row.reserved_for_email || null,
+  reservedForName: row.reserved_for_name || null,
+  reservedColor: row.reserved_color || null,
+  nextTouchDate: row.next_touch_date || null,
   createdAt: row.created_at,
   updatedAt: row.updated_at
 })
@@ -518,16 +522,16 @@ export async function listContacts() {
   // (638 contacts) for no extra information.
   const [board, full] = await Promise.all([
     supabase.from('contact_board')
-      .select('id,business,person,email,phone,status,town,category,priority,assigned_to,contacted_by,contacted_at,last_touch,created_by,assigned_name,assigned_color,contacted_name,contacted_color,created_name')
+      .select('id,business,person,email,phone,status,town,category,priority,assigned_to,contacted_by,contacted_at,last_touch,created_by,assigned_name,assigned_color,contacted_name,contacted_color,created_name,reserved_for_email,reserved_for_name,reserved_color')
       .order('business', { ascending: true }),
-    supabase.from('contacts').select('id,notes,next_step')
+    supabase.from('contacts').select('id,notes,next_step,next_touch_date')
   ])
   if (board.error) throw board.error
   const fullById = {}
   for (const row of full.data || []) fullById[row.id] = row
   return (board.data || []).map((row) => {
     const mine = fullById[row.id]
-    const mapped = mapContact({ ...row, notes: mine ? mine.notes : null, next_step: mine ? mine.next_step : null })
+    const mapped = mapContact({ ...row, notes: mine ? mine.notes : null, next_step: mine ? mine.next_step : null, next_touch_date: mine ? mine.next_touch_date : null })
     mapped.canEdit = Boolean(mine)
     return mapped
   })
@@ -538,7 +542,7 @@ export async function assignContacts(ids, assignedTo) {
   if (!ids.length) return
   const { error } = await supabase
     .from('contacts')
-    .update({ assigned_to: assignedTo || null, updated_at: new Date().toISOString() })
+    .update({ assigned_to: assignedTo || null, reserved_for_email: null, reserved_for_name: null, reserved_color: null, updated_at: new Date().toISOString() })
     .in('id', ids)
   if (error) throw error
 }
@@ -578,7 +582,13 @@ export async function updateContact(id, fields) {
   if (fields.notes !== undefined) patch.notes = fields.notes || ''
   if (fields.nextStep !== undefined) patch.next_step = fields.nextStep || null
   if (fields.lastTouch !== undefined) patch.last_touch = fields.lastTouch || null
-  if (fields.assignedTo !== undefined) patch.assigned_to = fields.assignedTo || null
+  if (fields.assignedTo !== undefined) {
+    patch.assigned_to = fields.assignedTo || null
+    patch.reserved_for_email = null
+    patch.reserved_for_name = null
+    patch.reserved_color = null
+  }
+  if (fields.nextTouchDate !== undefined) patch.next_touch_date = fields.nextTouchDate || null
   if (fields.business !== undefined) patch.business = fields.business.trim()
   if (fields.person !== undefined) patch.person = fields.person ? fields.person.trim() : null
   if (fields.email !== undefined) patch.email = fields.email ? fields.email.trim() : null
@@ -589,5 +599,48 @@ export async function updateContact(id, fields) {
 
 export async function deleteContact(id) {
   const { error } = await supabase.from('contacts').delete().eq('id', id)
+  if (error) throw error
+}
+
+// ---------- commission payouts ----------
+// Owner records money actually paid to a rep, per order or as a lump
+// sum (order_id null). Sales read only their own rows (RLS).
+
+const mapPayout = (row) => ({
+  id: row.id,
+  memberAuthId: row.member_auth_id,
+  orderId: row.order_id || null,
+  amountCad: Number(row.amount_cad),
+  paidAt: row.paid_at,
+  note: row.note || '',
+  createdAt: row.created_at
+})
+
+export async function listCommissionPayouts() {
+  const { data, error } = await supabase
+    .from('commission_payouts')
+    .select('*')
+    .order('paid_at', { ascending: false })
+  if (error) throw error
+  return (data || []).map(mapPayout)
+}
+
+export async function addCommissionPayout({ memberAuthId, orderId, amountCad, note }) {
+  const { data, error } = await supabase
+    .from('commission_payouts')
+    .insert({
+      member_auth_id: memberAuthId,
+      order_id: orderId || null,
+      amount_cad: amountCad,
+      note: note || ''
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return mapPayout(data)
+}
+
+export async function deleteCommissionPayout(id) {
+  const { error } = await supabase.from('commission_payouts').delete().eq('id', id)
   if (error) throw error
 }
