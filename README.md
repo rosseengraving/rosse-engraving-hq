@@ -55,14 +55,20 @@ it never shows fake data.
 - **Check** (Can we do it?) — pick a blank, enter a quantity, choose Simple
   (2 min/unit) or Detailed (7 min/unit). Shows stock cover, jobs ahead, total
   engrave minutes, and a big YES or NO. It never promises or shows a date.
+- **Contacts** — 638 businesses from Landon's workbook, 5 towns, his
+  colour coding kept as priority (green should contact, yellow could,
+  red do not contact, blue already contacted). Tap to call or text.
+  Sales works their assigned contacts plus the unassigned pool; owner
+  sees all and assigns. Convert turns a contact into an order.
 - **Prices** — current price list and quoting rules (`src/lib/prices.js`;
   update there when a price changes).
 - **Review** — monthly totals in America/Edmonton time: income received that
   month with a per-method breakdown, orders created, what was completed,
   balance still outstanding, awaiting-payment aging, and commission
-  estimates (Sales sees their own; owner/co-owner sees per rep — 15% first
+  estimates (Sales sees their own; owner/co-owner sees the whole team with each rep's sales and commission owed — 15% first
   order per new customer, 10% repeats, `src/lib/commission.js`).
-- **People** — team list with roles. Owner only can invite or remove
+- **People** — team list with roles. Owner assigns each member a colour;
+  their orders and contacts carry it. Owner only can invite or remove
   people. New people ask for access from the sign-in screen; the owner
   approves them here and they set up their own username and password
   from the invite email. Sales can add orders and view, but cannot delete

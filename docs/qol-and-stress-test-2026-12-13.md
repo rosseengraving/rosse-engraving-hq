@@ -81,3 +81,55 @@ is a navigation and works), sign-in render ~0.7s local.
   for now; needs a table + migration when Wade has real sales.
 - Bundle is ~465 kB (129 kB gzip), mostly supabase-js. Acceptable;
   code-splitting deferred.
+
+## Round 2 — same day, Landon's follow-ups
+
+- **Add order always reachable**: floating "+ Add order" button on
+  Orders (thumb zone, stays on screen at any scroll depth) plus the top
+  button. Form opens at the top. Bottom duplicate button removed.
+- **Team view** on Review (owner/co-owner): every member with colour
+  dot, order count, sold total, paid total, commission owed
+  (earned/pending/unpriced) for Sales reps. Sales never sees it.
+- **Member colours**: owner assigns from an 8-colour palette in People
+  (`members.color`, migration 20261213_member_color.sql, applied live
+  and verified; default colour per member until assigned). Order rows
+  show a coloured left border + creator chip.
+- **10-minute idle sign-out** (was 30): warning at 9 minutes with
+  countdown, Yes resets. Last-activity persisted, so returning after
+  10+ minutes minimised/closed/reloaded signs out instead of resuming.
+- **Autosave**: add-order form keeps a local draft as you type
+  (restored after close/reload, cleared on save or Cancel); order notes
+  and contact notes save on their own with a "Saved." indicator.
+  Status/steps already saved immediately.
+- **From other apps** (Jobber/Housecall Pro/Square/Shopify patterns):
+  duplicate order, share order summary (native share / copy), undo
+  toast on status change, visible Refresh button, overdue badge on the
+  Orders tab, bigger tap targets. Skipped: swipe actions (hidden,
+  undiscoverable), pull-to-refresh (gesture conflicts in a PWA; visible
+  Refresh instead), photo attachments (storage + RLS cost), customer
+  call/text on orders (no contact fields on orders — Contacts has it),
+  recently-viewed and skeleton screens (bloat at this size).
+- **Contacts tab**: seeded from Landon's workbook
+  `Bow_Island_Contact_List.xlsx` — 634 businesses, 5 towns, his colour
+  coding kept as priority (green should contact 262, yellow could 330,
+  red do not contact 37, blue already contacted 5). Outreach list
+  merged where businesses matched (76 of 80; the other 4 added, incl.
+  Denise Fode and Frank Loewen do-not-call). Integra Tires flagged
+  do-not-call. Total 638 contacts, all unassigned. Town filter,
+  priority/status filters, search, tap-to-call and tap-to-text (Wade
+  works Calgary by phone/text; no paid calling tools), claim/assign,
+  convert to order with prefill. RLS: Sales sees own + unassigned only.
+  Migrations 20261213_contacts.sql + 20261213_contacts_workbook.sql
+  applied live, policies/grants verified.
+- **Copy audit**: all user-facing copy checked — plain, direct, no
+  AI filler, no exclamation enthusiasm. Stock intro is now role-aware.
+- **Templatable**: business name/owner/commission rates in
+  `src/lib/config.js`, prices in `src/lib/prices.js`. See
+  `docs/template-transfer.md` for what building this for another
+  business (e.g. Doug) involves.
+- Bug fixed along the way: Edit-order form referenced undefined
+  `picked`/`shortBy` and would have crashed on open.
+
+Backend note: Supabase disconnected on writes again during seeding and
+was restarted via the management API; healthy after. Free-tier pause
+risk stands until keep-alive or Pro.

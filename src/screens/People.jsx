@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { canManagePeople, ROLES, roleLabel } from '../lib/format'
-import { approveAccessRequest, declineAccessRequest, invitePerson, listAccessRequests, removeMember } from '../lib/data'
+import { approveAccessRequest, declineAccessRequest, invitePerson, listAccessRequests, removeMember, setMemberColor } from '../lib/data'
+import { MEMBER_COLORS, memberColor } from '../lib/colors'
 import { Field, Notice } from '../components/ui'
 import { shortDate } from '../lib/format'
 
@@ -96,12 +97,34 @@ export default function People({ members, role, refresh, currentEmail, highlight
         members.map((m) => (
           <div className="card" key={m.id}>
             <div className="row-top">
-              <span className="name">{m.name || m.email}</span>
+              <span className="name" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <span className="dot" style={{ background: memberColor(m) }} />
+                {m.name || m.email}
+              </span>
               <span className="pill">{roleLabel(m.role)}</span>
             </div>
             <div className="row-sub">{m.email}</div>
             {m.email.toLowerCase() === (currentEmail || '').toLowerCase() && (
               <div className="row-sub" style={{ color: 'var(--accent)' }}>This is you</div>
+            )}
+            {owner && (
+              <div style={{ marginTop: 12 }}>
+                <div className="row-sub">Colour on their orders</div>
+                <div className="swatches">
+                  {MEMBER_COLORS.map((c) => (
+                    <button
+                      key={c.value}
+                      type="button"
+                      className={`swatch${memberColor(m) === c.value ? ' on' : ''}`}
+                      style={{ background: c.value }}
+                      disabled={busy}
+                      aria-label={`Set ${m.name || m.email} colour to ${c.name}`}
+                      title={c.name}
+                      onClick={() => run(() => setMemberColor(m.id, c.value))}
+                    />
+                  ))}
+                </div>
+              </div>
             )}
             {owner && m.email.toLowerCase() !== (currentEmail || '').toLowerCase() && (
               <div style={{ marginTop: 12 }}>

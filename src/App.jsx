@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isConfigured, supabase } from './lib/supabase'
-import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listMembers, listOrders, listStock } from './lib/data'
+import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listContacts, listMembers, listOrders, listStock } from './lib/data'
 import { roleLabel } from './lib/format'
 import { useInstallPrompt } from './lib/useInstallPrompt'
 import InstallButton from './components/InstallButton'
@@ -13,6 +13,7 @@ import Stock from './screens/Stock'
 import Turnaround from './screens/Turnaround'
 import Review from './screens/Review'
 import People from './screens/People'
+import Contacts from './screens/Contacts'
 import Prices from './screens/Prices'
 
 // Read a value out of the URL hash (e.g. #access-request=<id> or
@@ -31,16 +32,20 @@ const TABS = [
   { id: 'check', label: 'Check', icon: '?' },
   { id: 'prices', label: 'Prices', icon: '$' },
   { id: 'review', label: 'Review', icon: '≡' },
+  { id: 'contacts', label: 'Contacts', icon: '☎' },
   { id: 'people', label: 'People', icon: '◉' },
   { id: 'help', label: 'Help', icon: '✦' },
   { id: 'install', label: 'Install', icon: '↓' }
 ]
 
-// Inactivity logout: 30 minutes with no activity signs you out, but at
-// 25 minutes the app asks "Are you still there?" first. Tapping yes
+// Inactivity logout: 10 minutes with no activity signs you out, but at
+// 9 minutes the app asks "Are you still there?" first. Tapping yes
 // resets the timer. The timer keeps running while the app is minimised
-// (that counts as inactive), so coming back after 30 minutes asks you to
-// sign in again instead of leaving business data open on a shared phone.
+// (that counts as inactive), and the last-activity time is kept in
+// localStorage, so coming back after 10+ minutes — minimised, closed,
+// or reloaded — asks you to sign in again instead of leaving business
+// data open on a shared phone. (Landon, Dec 13: "Once there is like 10
+// minutes of inactivity close and make them sign in again.")
 // Test override: localStorage hq-idle-warn-ms / hq-idle-limit-ms shorten
 // the timers for stress tests. Bounded so a stray value can never lock
 // anyone out instantly or disable the logout.
@@ -50,8 +55,8 @@ const idleOverride = (key, fallback) => {
     return v >= 2000 && v <= fallback ? v : fallback
   } catch { return fallback }
 }
-const IDLE_WARN_MS = idleOverride('hq-idle-warn-ms', 25 * 60 * 1000)
-const IDLE_LIMIT_MS = Math.max(IDLE_WARN_MS + 1000, idleOverride('hq-idle-limit-ms', 30 * 60 * 1000))
+const IDLE_WARN_MS = idleOverride('hq-idle-warn-ms', 9 * 60 * 1000)
+const IDLE_LIMIT_MS = Math.max(IDLE_WARN_MS + 1000, idleOverride('hq-idle-limit-ms', 10 * 60 * 1000))
 const SESSION_TIMEOUT_MS = 8000
 
 export default function App() {
@@ -69,6 +74,7 @@ export default function App() {
   const [member, setMember] = useState(null)
   const [authChecked, setAuthChecked] = useState(false)
   const [orders, setOrders] = useState([])
+  const [contacts, setContacts] = useState([])
   const [stock, setStock] = useState([])
   const [members, setMembers] = useState([])
   const [loading, setLoading] = useState(false)
@@ -100,10 +106,11 @@ export default function App() {
     setLoading(true)
     setError('')
     try {
-      const [o, s, m] = await Promise.all([listOrders(), listStock(), listMembers()])
+      const [o, s, m, c] = await Promise.all([listOrders(), listStock(), listMembers(), listContacts().catch(() => [])])
       setOrders(o)
       setStock(s)
       setMembers(m)
+      setContacts(c)
     } catch (e) {
       setError(e.message || 'Could not load data. Check your connection and try again.')
     } finally {
@@ -208,17 +215,22 @@ export default function App() {
     setNeedsSetup(false)
     setHighlightRequestId(null)
     setIdleLeft(null)
+    try { window.localStorage.removeItem('hq-last-activity') } catch { /* ignore */ }
     setTab('pipeline')
   }
 
   // Inactivity logout. Only runs while signed in. Any tap, keypress or
-  // scroll resets the clock. At 25 quiet minutes the app asks "Are you
+  // scroll resets the clock. At 9 quiet minutes the app asks "Are you
   // still there?" with the time left; tapping yes resets the clock. At
-  // 30 quiet minutes it signs you out. The clock is timestamp-based, so
-  // it keeps counting while the app is minimised and catches up the
-  // moment you come back — you are never stuck on a dead screen.
+  // 10 quiet minutes it signs you out. The clock is timestamp-based and
+  // persisted, so it keeps counting while the app is minimised or
+  // closed and catches up the moment you come back.
   const markActive = useCallback(() => {
-    lastActivityRef.current = Date.now()
+    const now = Date.now()
+    if (now - lastActivityRef.current > 1000) {
+      try { window.localStorage.setItem('hq-last-activity', String(now)) } catch { /* ignore */ }
+    }
+    lastActivityRef.current = now
     setIdleLeft(null)
   }, [])
 
@@ -227,7 +239,15 @@ export default function App() {
       setIdleLeft(null)
       return
     }
-    lastActivityRef.current = Date.now()
+    // Resume the clock from before a reload/close: if the app sat idle
+    // past the limit while away, sign out instead of resuming signed in.
+    let stored = 0
+    try { stored = Number(window.localStorage.getItem('hq-last-activity')) || 0 } catch { stored = 0 }
+    if (stored && Date.now() - stored >= IDLE_LIMIT_MS) {
+      signOut()
+      return
+    }
+    lastActivityRef.current = stored || Date.now()
     const events = ['pointerdown', 'keydown', 'touchstart', 'scroll']
     const onActivity = () => markActive()
     events.forEach((e) => window.addEventListener(e, onActivity, { passive: true }))
@@ -261,7 +281,11 @@ export default function App() {
       }
     }
     document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
   }, [user])
 
   // A signed-in user with no member row is not on the team — do not
@@ -351,6 +375,9 @@ export default function App() {
 
   // Once installed, the Install tab hides itself — nothing left to install.
   const visibleTabs = TABS.filter((t) => t.id !== 'install' || !install.installed)
+  const overdueCount = orders.filter((o) =>
+    o.dueDate && o.status !== 'picked_up' && o.status !== 'cancelled' &&
+    new Date(o.dueDate + 'T23:59:59') < new Date()).length
   const effectiveTab = tab === 'install' && install.installed ? 'pipeline' : tab
 
   // Invited person, signed in but not on the team yet: finish setting
@@ -400,11 +427,12 @@ export default function App() {
         {error && <p className="error">{error}</p>}
         {loading && orders.length === 0 && !error && <p className="loading">Loading orders…</p>}
 
-        {effectiveTab === 'pipeline' && <Pipeline orders={orders} stock={stock} role={role} refresh={refresh} />}
+        {effectiveTab === 'pipeline' && <Pipeline orders={orders} stock={stock} members={members} role={role} refresh={refresh} />}
         {effectiveTab === 'stock' && <Stock stock={stock} role={role} refresh={refresh} />}
         {effectiveTab === 'check' && <Turnaround stock={stock} orders={orders} role={role} />}
         {effectiveTab === 'prices' && <Prices />}
         {effectiveTab === 'review' && <Review orders={orders} members={members} role={role} currentUserId={user.id} />}
+        {effectiveTab === 'contacts' && <Contacts contacts={contacts} members={members} role={role} currentUserId={user.id} refresh={refresh} goOrders={() => setTab('pipeline')} />}
         {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} highlightRequestId={highlightRequestId} />}
         {effectiveTab === 'help' && <Help />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('pipeline')} />}
@@ -420,6 +448,9 @@ export default function App() {
           >
             <span className="ic" aria-hidden="true">{t.icon}</span>
             {t.label}
+            {t.id === 'pipeline' && overdueCount > 0 && (
+              <span className="nav-badge" aria-label={`${overdueCount} overdue`}>{overdueCount}</span>
+            )}
           </button>
         ))}
       </nav>

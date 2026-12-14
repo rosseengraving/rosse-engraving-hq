@@ -28,7 +28,7 @@ export default function Stock({ stock, role, refresh }) {
     <div>
       <div className="screen-head">
         <h1>Stock</h1>
-        <p>What is on hand, right now — and what is actually free. Open orders reserve blanks, so Available is what you can still promise. Tap + or − to adjust after a job or a delivery.</p>
+        <p>What is on hand, right now — and what is actually free. Open orders reserve blanks, so Available is what you can still promise.{editable ? ' Tap + or − to adjust after a job or a delivery.' : ''}</p>
       </div>
 
       {stock.some((s) => s.available < 0) && (

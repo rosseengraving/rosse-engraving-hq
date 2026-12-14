@@ -91,7 +91,8 @@ const mapMember = (row) => ({
   username: row.username || null,
   authId: row.auth_id || null,
   name: row.name,
-  role: row.role
+  role: row.role,
+  color: row.color || null
 })
 
 // ---------- members / role ----------
@@ -139,6 +140,12 @@ export async function addMember({ email, name, role }) {
     .single()
   if (error) throw error
   return mapMember(data)
+}
+
+// Owner only (RLS: members_owner_all). Assign a person's colour.
+export async function setMemberColor(id, color) {
+  const { error } = await supabase.from('members').update({ color }).eq('id', id)
+  if (error) throw error
 }
 
 export async function removeMember(id) {
@@ -469,4 +476,70 @@ export async function addStock({ item, colour, onHand }) {
     .single()
   if (error) throw error
   return mapStock(data)
+}
+
+// ---------- contacts / leads ----------
+
+const mapContact = (row) => ({
+  id: row.id,
+  business: row.business,
+  person: row.person || null,
+  email: row.email || null,
+  phone: row.phone || null,
+  status: row.status,
+  notes: row.notes || '',
+  nextStep: row.next_step || null,
+  lastTouch: row.last_touch || null,
+  assignedTo: row.assigned_to || null,
+  town: row.town || null,
+  category: row.category || null,
+  contactMethod: row.contact_method || null,
+  priority: row.priority || null,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at
+})
+
+export async function listContacts() {
+  const { data, error } = await supabase
+    .from('contacts')
+    .select('*')
+    .order('business', { ascending: true })
+  if (error) throw error
+  return (data || []).map(mapContact)
+}
+
+export async function addContact({ business, person, email, phone, assignedTo }) {
+  const { data, error } = await supabase
+    .from('contacts')
+    .insert({
+      business: business.trim(),
+      person: person ? person.trim() : null,
+      email: email ? email.trim() : null,
+      phone: phone ? phone.trim() : null,
+      assigned_to: assignedTo || null
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return mapContact(data)
+}
+
+export async function updateContact(id, fields) {
+  const patch = { updated_at: new Date().toISOString() }
+  if (fields.status !== undefined) patch.status = fields.status
+  if (fields.notes !== undefined) patch.notes = fields.notes || ''
+  if (fields.nextStep !== undefined) patch.next_step = fields.nextStep || null
+  if (fields.lastTouch !== undefined) patch.last_touch = fields.lastTouch || null
+  if (fields.assignedTo !== undefined) patch.assigned_to = fields.assignedTo || null
+  if (fields.business !== undefined) patch.business = fields.business.trim()
+  if (fields.person !== undefined) patch.person = fields.person ? fields.person.trim() : null
+  if (fields.email !== undefined) patch.email = fields.email ? fields.email.trim() : null
+  if (fields.phone !== undefined) patch.phone = fields.phone ? fields.phone.trim() : null
+  const { error } = await supabase.from('contacts').update(patch).eq('id', id)
+  if (error) throw error
+}
+
+export async function deleteContact(id) {
+  const { error } = await supabase.from('contacts').delete().eq('id', id)
+  if (error) throw error
 }

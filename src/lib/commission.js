@@ -14,8 +14,10 @@
 // payroll record: if Landon and a rep agree different terms for a
 // customer, the agreement wins.
 
-export const FIRST_RATE = 0.15
-export const REPEAT_RATE = 0.10
+import { COMMISSION } from './config'
+
+export const FIRST_RATE = COMMISSION.firstOrderRate
+export const REPEAT_RATE = COMMISSION.repeatRate
 
 const customerKey = (name) => (name || '').trim().toLowerCase().replace(/\s+/g, ' ')
 
@@ -26,7 +28,7 @@ export function commissionForOrders(orders) {
   const live = (orders || [])
     .filter((o) => o.status !== 'cancelled')
     .slice()
-    .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+    .sort((a, b) => (new Date(a.createdAt || 0) - new Date(b.createdAt || 0)) || (a.id - b.id))
 
   const seenCustomers = new Set()
   const lines = []

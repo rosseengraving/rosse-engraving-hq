@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { currentEdmontonMonth, edmontonMonth, isActiveOrder, money, PAYMENT_METHODS, shortDate } from '../lib/format'
 import { commissionByRep, commissionForOrders } from '../lib/commission'
+import { memberColor } from '../lib/colors'
+import { roleLabel } from '../lib/format'
 import { Field } from '../components/ui'
 
 const daysSince = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 864e5))
@@ -69,6 +71,24 @@ export default function Review({ orders, members = [], role = null, currentUserI
     () => (role === 'owner' || role === 'co_owner' ? commissionByRep(orders, members) : []),
     [orders, members, role]
   )
+
+  // Team view (owner/co-owner only): every member, their orders, what
+  // they sold, what has been paid, and commission owed for Sales reps.
+  const team = useMemo(() => {
+    if (role !== 'owner' && role !== 'co_owner') return []
+    const commission = {}
+    for (const r of repCommission) commission[r.member.id] = r
+    return (members || []).map((m) => {
+      const mine = m.authId ? orders.filter((o) => o.createdBy === m.authId && o.status !== 'cancelled') : []
+      return {
+        member: m,
+        orderCount: mine.length,
+        salesTotal: mine.reduce((sum, o) => sum + (o.totalCad || 0), 0),
+        paidTotal: mine.reduce((sum, o) => sum + Number(o.amountPaidCad || 0), 0),
+        commission: commission[m.id] || null
+      }
+    })
+  }, [orders, members, role, repCommission])
 
   const [year, m] = month.split('-')
   const monthName = new Date(Number(year), Number(m) - 1, 1).toLocaleDateString('en-CA', {
@@ -202,23 +222,32 @@ export default function Review({ orders, members = [], role = null, currentUserI
         </>
       )}
 
-      {repCommission.length > 0 && (
+      {team.length > 0 && (
         <>
-          <h3 className="section-title">Commission owed by rep (estimate)</h3>
+          <h3 className="section-title">Team — sales and commission owed</h3>
           <div className="card">
             <p style={{ marginTop: 0 }}>
-              15% first order per new customer, 10% repeats. Earned = customer paid in
-              full. Pending = priced but not paid in full yet.
+              Commission (estimate): 15% first order per new customer, 10% repeats.
+              Earned = customer paid in full. Pending = priced but not paid in full yet.
             </p>
-            {repCommission.map((r) => (
-              <div className="kv" key={r.member.id}>
-                <span className="k">
-                  {r.member.name}
-                  {r.unpriced > 0 && ` · ${r.unpriced} unpriced`}
-                </span>
-                <span className="v">
-                  {money(r.earned)} earned · {money(r.pending)} pending
-                </span>
+            {team.map(({ member: m, orderCount, salesTotal, paidTotal, commission }) => (
+              <div key={m.id} style={{ borderTop: '1px solid var(--border)', padding: '10px 0' }}>
+                <div className="row-top">
+                  <span className="name" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <span className="dot" style={{ background: memberColor(m) }} />
+                    {m.name || m.email}
+                  </span>
+                  <span className="pill">{roleLabel(m.role)}</span>
+                </div>
+                <div className="row-sub">
+                  {orderCount} order{orderCount === 1 ? '' : 's'} · {money(salesTotal)} sold · {money(paidTotal)} paid
+                </div>
+                {commission && (
+                  <div className="row-sub">
+                    Commission owed: <b style={{ color: '#fff' }}>{money(commission.earned)} earned</b> · {money(commission.pending)} pending
+                    {commission.unpriced > 0 && ` · ${commission.unpriced} unpriced`}
+                  </div>
+                )}
               </div>
             ))}
           </div>
