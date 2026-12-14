@@ -495,20 +495,49 @@ const mapContact = (row) => ({
   category: row.category || null,
   contactMethod: row.contact_method || null,
   priority: row.priority || null,
+  contactedBy: row.contacted_by || null,
+  contactedAt: row.contacted_at || null,
+  contactedName: row.contacted_name || null,
+  contactedColor: row.contacted_color || null,
+  assignedName: row.assigned_name || null,
+  assignedColor: row.assigned_color || null,
+  createdBy: row.created_by || null,
+  createdName: row.created_name || null,
   createdAt: row.created_at,
   updatedAt: row.updated_at
 })
 
+// Everyone on the team sees the shared board (who contacted what, so
+// nobody double-calls); full rows with notes come back only where RLS
+// allows (own assigned + unassigned pool for Sales, all for owner).
+// Board-only contacts carry notes: null — private, not empty.
 export async function listContacts() {
-  const { data, error } = await supabase
-    .from('contacts')
-    .select('*')
-    .order('business', { ascending: true })
-  if (error) throw error
-  return (data || []).map(mapContact)
+  const [board, full] = await Promise.all([
+    supabase.from('contact_board').select('*').order('business', { ascending: true }),
+    supabase.from('contacts').select('*')
+  ])
+  if (board.error) throw board.error
+  const fullById = {}
+  for (const row of full.data || []) fullById[row.id] = row
+  return (board.data || []).map((row) => {
+    const mine = fullById[row.id]
+    const mapped = mapContact({ ...row, notes: mine ? mine.notes : null, next_step: mine ? mine.next_step : null })
+    mapped.canEdit = Boolean(mine)
+    return mapped
+  })
 }
 
-export async function addContact({ business, person, email, phone, assignedTo }) {
+export async function markContacted(id) {
+  const { error } = await supabase.rpc('mark_contacted', { p_id: id })
+  if (error) throw error
+}
+
+export async function undoContacted(id) {
+  const { error } = await supabase.rpc('undo_contacted', { p_id: id })
+  if (error) throw error
+}
+
+export async function addContact({ business, person, email, phone, town, priority, notes, assignedTo }) {
   const { data, error } = await supabase
     .from('contacts')
     .insert({
@@ -516,6 +545,9 @@ export async function addContact({ business, person, email, phone, assignedTo })
       person: person ? person.trim() : null,
       email: email ? email.trim() : null,
       phone: phone ? phone.trim() : null,
+      town: town ? town.trim() : null,
+      priority: priority || null,
+      notes: notes || '',
       assigned_to: assignedTo || null
     })
     .select()

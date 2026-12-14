@@ -1,11 +1,12 @@
-import { useMemo, useRef, useState } from 'react'
-import { addContact, deleteContact, updateContact } from '../lib/data'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { addContact, deleteContact, markContacted, undoContacted, updateContact } from '../lib/data'
 import { memberColor, membersByAuthId } from '../lib/colors'
 import { Field, Notice } from '../components/ui'
 import { shortDate } from '../lib/format'
 
 export const CONTACT_STATUSES = [
   { value: 'not_contacted', label: 'Not contacted' },
+  { value: 'contacted', label: 'Contacted' },
   { value: 'emailed', label: 'Emailed' },
   { value: 'called', label: 'Called' },
   { value: 'replied', label: 'Replied' },
@@ -23,6 +24,24 @@ export const PRIORITIES = [
   { value: 'do_not_contact', label: 'Do not contact', color: '#f87171' }
 ]
 const priorityOf = (v) => PRIORITIES.find((p) => p.value === v) || null
+
+// Shared across the whole team: who contacted this business and when.
+export function ContactedChip({ contact }) {
+  if (!contact.contactedBy) return null
+  return (
+    <span className="creator-chip">
+      <span className="dot" style={{ background: contact.contactedColor || '#8a8a94' }} />
+      Contacted by {contact.contactedName || 'a teammate'}
+      {contact.contactedAt ? ` · ${shortDate(contact.contactedAt)}` : ''}
+    </span>
+  )
+}
+
+const canMark = (x, role, uid) =>
+  x.status !== 'do_not_call' && !x.contactedBy &&
+  (role !== 'sales' || !x.assignedTo || x.assignedTo === uid)
+const canUndo = (x, role, uid) =>
+  Boolean(x.contactedBy) && (role !== 'sales' || x.contactedBy === uid)
 
 export default function Contacts({ contacts, members = [], role, currentUserId, refresh, goOrders }) {
   const [filter, setFilter] = useState('all')
@@ -100,7 +119,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
         </div>
         <p>
           {isSales
-            ? `${counts.mine} yours · ${counts.unassigned} unassigned. Claim one to work it.`
+            ? `${counts.all} contacts · ${counts.mine} yours · ${counts.unassigned} unassigned. Contacted marks show for everyone.`
             : `${contacts.length} contacts · ${counts.unassigned} unassigned.`}
         </p>
       </div>
@@ -113,9 +132,13 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
       {showForm && (
         <AddContactForm
           busy={busy}
+          contacts={contacts}
+          towns={towns}
+          members={members}
+          isSales={isSales}
           onCancel={() => setShowForm(false)}
           onSubmit={(values) => run(async () => {
-            await addContact({ ...values, assignedTo: isSales ? currentUserId : null })
+            await addContact({ ...values, assignedTo: isSales ? currentUserId : (values.assignedTo || null) })
             setShowForm(false)
           })}
         />
@@ -154,32 +177,44 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
         <p className="empty">Nothing matches that search or filter.</p>
       ) : (
         filtered.slice(0, showCount).map((x) => {
-          const assignee = x.assignedTo ? byAuthId[x.assignedTo] : null
-          const color = priorityOf(x.priority)?.color || (assignee ? memberColor(assignee) : '#55555f')
+          const color = priorityOf(x.priority)?.color || x.assignedColor || '#55555f'
           const dnc = x.status === 'do_not_call'
           return (
-            <button key={x.id} className="rowcard" style={{ borderLeft: `5px solid ${dnc ? 'var(--bad)' : color}` }}
-              onClick={() => setSelectedId(x.id)}>
-              <div className="row-top">
-                <span className="name">{x.business}</span>
-                <span className="pill" style={dnc ? { background: 'rgba(248,113,113,0.18)', color: 'var(--bad)' } : undefined}>
-                  {statusLabel(x.status)}
-                </span>
-              </div>
-              <div className="row-sub">
-                {[x.town, x.category, x.phone, x.email].filter(Boolean).join(' · ') || 'No phone or email on file'}
-              </div>
-              <div className="row-meta">
-                {assignee ? (
-                  <span className="creator-chip">
-                    <span className="dot" style={{ background: memberColor(assignee) }} />
-                    {assignee.name || assignee.email}
+            <div key={x.id} className="rowcard" style={{ borderLeft: `5px solid ${dnc ? 'var(--bad)' : color}` }}>
+              <button className="rowcard-main" onClick={() => setSelectedId(x.id)}>
+                <div className="row-top">
+                  <span className="name">{x.business}</span>
+                  <span className="pill" style={dnc ? { background: 'rgba(248,113,113,0.18)', color: 'var(--bad)' } : undefined}>
+                    {statusLabel(x.status)}
                   </span>
-                ) : <span>Unassigned</span>}
-                {x.nextStep && <span>Next: {x.nextStep}</span>}
-                {x.lastTouch && <span>Last touch {shortDate(x.lastTouch)}</span>}
-              </div>
-            </button>
+                </div>
+                <div className="row-sub">
+                  {[x.town, x.category, x.phone, x.email].filter(Boolean).join(' · ') || 'No phone or email on file'}
+                </div>
+                <div className="row-meta">
+                  {x.assignedTo ? (
+                    <span className="creator-chip">
+                      <span className="dot" style={{ background: x.assignedColor || '#8a8a94' }} />
+                      {x.assignedName || 'Assigned'}
+                    </span>
+                  ) : <span>Unassigned</span>}
+                  <ContactedChip contact={x} />
+                  {x.nextStep && <span>Next: {x.nextStep}</span>}
+                </div>
+              </button>
+              {canMark(x, role, currentUserId) && (
+                <button className="btn small contact-mark" disabled={busy}
+                  onClick={() => run(() => markContacted(x.id))}>
+                  Mark contacted
+                </button>
+              )}
+              {canUndo(x, role, currentUserId) && x.status === 'contacted' && (
+                <button className="btn ghost small contact-mark" disabled={busy}
+                  onClick={() => run(() => undoContacted(x.id))}>
+                  Undo contacted
+                </button>
+              )}
+            </div>
           )
         })
       )}
@@ -188,26 +223,79 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
           Show more ({filtered.length - showCount} left)
         </button>
       )}
+      {!showForm && (
+        <button className="fab" onClick={() => { setShowForm(true); window.scrollTo({ top: 0 }) }} aria-label="Add contact">
+          + Add contact
+        </button>
+      )}
     </div>
   )
 }
 
-function AddContactForm({ onSubmit, onCancel, busy }) {
-  const [business, setBusiness] = useState('')
-  const [person, setPerson] = useState('')
-  const [phone, setPhone] = useState('')
-  const [email, setEmail] = useState('')
+function AddContactForm({ onSubmit, onCancel, busy, contacts = [], towns = [], members = [], isSales }) {
+  const DRAFT_KEY = 'hq-contact-draft'
+  const [values, setValues] = useState(() => {
+    try { return { business: '', person: '', phone: '', email: '', town: '', priority: 'should_contact', notes: '', assignedTo: '', ...JSON.parse(window.localStorage.getItem(DRAFT_KEY) || '{}') } }
+    catch { return { business: '', person: '', phone: '', email: '', town: '', priority: 'should_contact', notes: '', assignedTo: '' } }
+  })
+  const [dupWarned, setDupWarned] = useState(false)
+  useEffect(() => {
+    try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(values)) } catch { /* ignore */ }
+  }, [values])
+  const set = (k) => (e) => { setValues((v) => ({ ...v, [k]: e.target.value })); setDupWarned(false) }
+  const duplicate = contacts.find((x) =>
+    x.business.trim().toLowerCase() === values.business.trim().toLowerCase() &&
+    (x.town || '').trim().toLowerCase() === values.town.trim().toLowerCase() &&
+    values.business.trim() !== '')
+  const submit = (e) => {
+    e.preventDefault()
+    if (duplicate && !dupWarned) { setDupWarned(true); return }
+    try { window.localStorage.removeItem(DRAFT_KEY) } catch { /* ignore */ }
+    onSubmit(values)
+  }
   return (
-    <form className="card" onSubmit={(e) => { e.preventDefault(); onSubmit({ business, person, phone, email }) }}>
+    <form className="card" onSubmit={submit}>
       <h2>New contact</h2>
       <div className="mt">
-        <Field label="Business"><input className="input" required value={business} onChange={(e) => setBusiness(e.target.value)} /></Field>
-        <Field label="Person"><input className="input" value={person} onChange={(e) => setPerson(e.target.value)} /></Field>
-        <Field label="Phone"><input className="input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
-        <Field label="Email"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        <Field label="Business"><input className="input" required value={values.business} onChange={set('business')} /></Field>
+        <Field label="Contact person"><input className="input" value={values.person} onChange={set('person')} /></Field>
+        <Field label="Phone"><input className="input" type="tel" value={values.phone} onChange={set('phone')} /></Field>
+        <Field label="Email"><input className="input" type="email" value={values.email} onChange={set('email')} /></Field>
+        <Field label="Town" hint="Type a new town if it is not listed, for example Calgary.">
+          <input className="input" list="contact-towns" value={values.town} onChange={set('town')} />
+          <datalist id="contact-towns">{towns.map((t) => <option key={t} value={t} />)}</datalist>
+        </Field>
+        <Field label="Priority">
+          <select className="input" value={values.priority} onChange={set('priority')}>
+            {PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
+        </Field>
+        {!isSales && (
+          <Field label="Assign to">
+            <select className="input" value={values.assignedTo} onChange={set('assignedTo')}>
+              <option value="">Unassigned</option>
+              {members.filter((m) => m.authId).map((m) => (
+                <option key={m.id} value={m.authId}>{m.name || m.email}</option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label="Notes"><textarea className="input" value={values.notes} onChange={set('notes')} /></Field>
+        {duplicate && dupWarned && (
+          <Notice warn>
+            {duplicate.business}{duplicate.town ? ` in ${duplicate.town}` : ''} is already in contacts
+            {duplicate.contactedName ? ` and was contacted by ${duplicate.contactedName}` : ''}.
+            Tap Save anyway if this is a different business.
+          </Notice>
+        )}
         <div className="btnrow">
-          <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
-          <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save contact'}</button>
+          <button type="button" className="btn ghost" onClick={() => {
+            try { window.localStorage.removeItem(DRAFT_KEY) } catch { /* ignore */ }
+            onCancel()
+          }}>Cancel</button>
+          <button type="submit" className="btn primary" disabled={busy}>
+            {busy ? 'Saving…' : duplicate && dupWarned ? 'Save anyway' : 'Save contact'}
+          </button>
         </div>
       </div>
     </form>
@@ -282,10 +370,10 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
         )}
         <div className="kv"><span className="k">Working it</span>
           <span className="v">
-            {assignee ? (
+            {contact.assignedTo ? (
               <span className="creator-chip">
-                <span className="dot" style={{ background: memberColor(assignee) }} />
-                {assignee.name || assignee.email}
+                <span className="dot" style={{ background: contact.assignedColor || (assignee ? memberColor(assignee) : '#8a8a94') }} />
+                {contact.assignedName || assignee?.name || assignee?.email || 'Assigned'}
               </span>
             ) : 'Unassigned'}
           </span></div>
@@ -295,7 +383,22 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
         {contact.nextStep && (
           <div className="kv"><span className="k">Next step</span><span className="v">{contact.nextStep}</span></div>
         )}
+        {contact.contactedBy && (
+          <div className="kv"><span className="k">Contacted</span>
+            <span className="v"><ContactedChip contact={contact} /></span></div>
+        )}
+        {contact.createdName && (
+          <div className="kv"><span className="k">Added by</span><span className="v">{contact.createdName}</span></div>
+        )}
         <div className="btnrow" style={{ marginTop: 12 }}>
+          {canMark(contact, role, currentUserId) && (
+            <button className="btn primary" disabled={busy}
+              onClick={() => run(() => markContacted(contact.id))}>Mark contacted</button>
+          )}
+          {canUndo(contact, role, currentUserId) && contact.status === 'contacted' && (
+            <button className="btn ghost" disabled={busy}
+              onClick={() => run(() => undoContacted(contact.id))}>Undo contacted</button>
+          )}
           {contact.phone && <a className="btn" href={`tel:${contact.phone.replace(/[^+\d]/g, '')}`}>Call</a>}
           {contact.phone && <a className="btn" href={`sms:${contact.phone.replace(/[^+\d]/g, '')}`}>Text</a>}
           {contact.email && <a className="btn" href={`mailto:${contact.email}`}>Email</a>}
@@ -303,6 +406,10 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
         </div>
       </div>
 
+      {!contact.canEdit && (
+        <Notice>This contact is assigned to {contact.assignedName || 'another rep'}. Their notes stay private. The contacted mark above is shared so nobody calls twice.</Notice>
+      )}
+      {contact.canEdit && (<>
       <h3 className="section-title">Status</h3>
       <div className="card">
         <div className="chips" style={{ marginBottom: 0 }}>
@@ -350,6 +457,7 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
         </Field>
       </div>
 
+      </>)}
       {!isSales && (
         <div className="card">
           {confirmDelete ? (

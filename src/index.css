@@ -412,3 +412,10 @@ textarea.input { min-height: 84px; resize: vertical; }
   background: var(--bad); color: #fff; font-size: 10px; font-weight: 700;
   border-radius: 999px; padding: 1px 6px; line-height: 1.4;
 }
+
+/* --- contacts: row main tap area + one-tap contacted --- */
+.rowcard-main {
+  display: block; width: 100%; text-align: left; background: none;
+  border: none; padding: 0; color: inherit; font: inherit; cursor: pointer;
+}
+.contact-mark { margin-top: 10px; min-height: 40px; }
