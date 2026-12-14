@@ -25,7 +25,9 @@ export const HELP_ENTRIES = [
     intro: '',
     steps: [
       'Tap the Contacts tab. Green is should contact, yellow is could contact, blue is already contacted, red is do not contact.',
-      'Tap a business to open it. Call and Text buttons are on that screen.',
+      'Call, Text, and Mark contacted are right on each row. Tap a business to open it for notes and status.',
+      'Filters stack: town, status, priority colour, and who is working it. Tap Filters to set them, Clear all to reset. The app remembers them.',
+      'Pipeline view shows the same contacts as stage columns: Not contacted, Contacted, Replied, Quoted, Customer. Tap Move on a card to change its stage.',
       'After you contact them, tap "Mark contacted". Everyone on the team sees your name and the date on that contact, so nobody calls twice.',
       'Tapped it by mistake? Tap "Undo contacted".',
       'To add a business, tap "+ Add contact". Type the town if it is not listed. Sales contacts you add are assigned to you.'

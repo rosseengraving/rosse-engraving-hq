@@ -118,6 +118,17 @@ export default function App() {
     }
   }, [])
 
+  // Contacts-only refresh (the Contacts tab refresh button) and
+  // in-place patching, so marking a contact contacted updates that
+  // one row instead of refetching orders, stock, members and all
+  // 638 contacts.
+  const refreshContacts = useCallback(async () => {
+    try { setContacts(await listContacts()) } catch { /* keep current list */ }
+  }, [])
+  const patchContacts = useCallback((updater) => {
+    setContacts((prev) => updater(prev))
+  }, [])
+
   const loadSession = useCallback(async () => {
     try {
       // Never hang on the black "Loading…" screen: if the session check
@@ -194,6 +205,7 @@ export default function App() {
         setOrders([])
         setStock([])
         setMembers([])
+        setContacts([])
       } else {
         loadSession()
       }
@@ -212,6 +224,7 @@ export default function App() {
     }
     setUser(null)
     setMember(null)
+    setContacts([])
     setNeedsSetup(false)
     setHighlightRequestId(null)
     setIdleLeft(null)
@@ -432,7 +445,7 @@ export default function App() {
         {effectiveTab === 'check' && <Turnaround stock={stock} orders={orders} role={role} />}
         {effectiveTab === 'prices' && <Prices />}
         {effectiveTab === 'review' && <Review orders={orders} members={members} role={role} currentUserId={user.id} />}
-        {effectiveTab === 'contacts' && <Contacts contacts={contacts} members={members} role={role} currentUserId={user.id} refresh={refresh} goOrders={() => setTab('pipeline')} />}
+        {effectiveTab === 'contacts' && <Contacts contacts={contacts} members={members} role={role} currentUserId={user.id} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} />}
         {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} highlightRequestId={highlightRequestId} />}
         {effectiveTab === 'help' && <Help />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('pipeline')} />}

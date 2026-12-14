@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { addContact, deleteContact, markContacted, undoContacted, updateContact } from '../lib/data'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { addContact, assignContacts, deleteContact, markContacted, undoContacted, updateContact } from '../lib/data'
 import { memberColor, membersByAuthId } from '../lib/colors'
 import { Field, Notice } from '../components/ui'
 import { shortDate } from '../lib/format'
@@ -16,14 +16,28 @@ export const CONTACT_STATUSES = [
 ]
 const statusLabel = (v) => CONTACT_STATUSES.find((s) => s.value === v)?.label || v
 
-// Landon's workbook colour coding, kept as-is.
+// Landon's workbook colour coding, kept as-is. Rank = working order:
+// green first, red last.
 export const PRIORITIES = [
-  { value: 'should_contact', label: 'Should contact', color: '#4ade80' },
-  { value: 'could_contact', label: 'Could contact', color: '#eab308' },
-  { value: 'already_contacted', label: 'Already contacted', color: '#3b82f6' },
-  { value: 'do_not_contact', label: 'Do not contact', color: '#f87171' }
+  { value: 'should_contact', label: 'Should contact', short: 'Green', color: '#4ade80', rank: 0 },
+  { value: 'could_contact', label: 'Could contact', short: 'Yellow', color: '#eab308', rank: 1 },
+  { value: 'already_contacted', label: 'Already contacted', short: 'Blue', color: '#3b82f6', rank: 2 },
+  { value: 'do_not_contact', label: 'Do not contact', short: 'Red', color: '#f87171', rank: 3 }
 ]
 const priorityOf = (v) => PRIORITIES.find((p) => p.value === v) || null
+
+// Pipeline stages, Zoho-style. Emailed/called contacts sit in the
+// Contacted column with their exact status on the card.
+export const STAGES = [
+  { value: 'not_contacted', label: 'Not contacted' },
+  { value: 'contacted', label: 'Contacted' },
+  { value: 'replied', label: 'Replied' },
+  { value: 'quoted', label: 'Quoted' },
+  { value: 'customer', label: 'Customer' },
+  { value: 'do_not_call', label: 'Do not call' }
+]
+const stageOf = (status) =>
+  status === 'emailed' || status === 'called' ? 'contacted' : status
 
 // Shared across the whole team: who contacted this business and when.
 export function ContactedChip({ contact }) {
@@ -42,57 +56,271 @@ const canMark = (x, role, uid) =>
   (role !== 'sales' || !x.assignedTo || x.assignedTo === uid)
 const canUndo = (x, role, uid) =>
   Boolean(x.contactedBy) && (role !== 'sales' || x.contactedBy === uid)
+// Moving a card writes the contact row, so it needs edit rights
+// (own/unassigned for Sales, everything for owner/co-owner), except
+// the first-touch mark which the RPC allows the same way.
+const canMove = (x, role, uid) =>
+  role !== 'sales' || !x.assignedTo || x.assignedTo === uid
 
-export default function Contacts({ contacts, members = [], role, currentUserId, refresh, goOrders }) {
-  const [filter, setFilter] = useState('all')
-  const [town, setTown] = useState('all')
-  const [showCount, setShowCount] = useState(100)
+const telHref = (phone) => `tel:${phone.replace(/[^+\d]/g, '')}`
+const smsHref = (phone) => `sms:${phone.replace(/[^+\d]/g, '')}`
+
+const FILTER_KEY = 'hq-contacts-filters'
+const DEFAULT_FILTERS = { view: 'list', scope: 'all', towns: [], priorities: [], statuses: [] }
+function loadFilters() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(FILTER_KEY) || '{}')
+    return {
+      view: saved.view === 'pipeline' ? 'pipeline' : 'list',
+      scope: typeof saved.scope === 'string' ? saved.scope : 'all',
+      towns: Array.isArray(saved.towns) ? saved.towns : [],
+      priorities: Array.isArray(saved.priorities) ? saved.priorities : [],
+      statuses: Array.isArray(saved.statuses) ? saved.statuses : []
+    }
+  } catch { return { ...DEFAULT_FILTERS } }
+}
+
+const PAGE = 40
+const GROW = 60
+
+export default function Contacts({ contacts, members = [], role, currentUserId, refreshContacts, patchContacts, goOrders }) {
+  const [filters, setFilters] = useState(loadFilters)
+  const [showFilters, setShowFilters] = useState(false)
   const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
   const [selectedId, setSelectedId] = useState(null)
   const [showForm, setShowForm] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [busyIds, setBusyIds] = useState(() => new Set())
+  const [formBusy, setFormBusy] = useState(false)
   const [error, setError] = useState('')
+  const [showCount, setShowCount] = useState(PAGE)
+  const [pinnedIds, setPinnedIds] = useState(() => new Set())
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const [moveTarget, setMoveTarget] = useState(null)
+  const scrollRef = useRef(0)
+  const sentinelRef = useRef(null)
   const byAuthId = useMemo(() => membersByAuthId(members), [members])
   const isSales = role === 'sales'
+  const me = byAuthId[currentUserId] || null
+  const myName = me?.name || me?.email || 'You'
+  const myColor = me ? memberColor(me) : '#8a8a94'
 
-  const counts = useMemo(() => {
-    const c = { all: contacts.length, mine: 0, unassigned: 0 }
-    for (const s of CONTACT_STATUSES) c[s.value] = 0
+  useEffect(() => {
+    try { window.localStorage.setItem(FILTER_KEY, JSON.stringify(filters)) } catch { /* ignore */ }
+  }, [filters])
+
+  const setFilter = useCallback((patch) => {
+    setFilters((f) => ({ ...f, ...patch }))
+    setShowCount(PAGE)
+  }, [])
+  const toggleIn = useCallback((key, value) => {
+    setFilters((f) => ({
+      ...f,
+      [key]: f[key].includes(value) ? f[key].filter((v) => v !== value) : [...f[key], value]
+    }))
+    setShowCount(PAGE)
+  }, [])
+  const activeCount =
+    (filters.scope !== 'all' ? 1 : 0) + filters.towns.length +
+    filters.priorities.length + filters.statuses.length
+  const clearFilters = useCallback(() => {
+    setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }))
+    setShowCount(PAGE)
+  }, [])
+
+  // Sorted once per data change: green first, then not-yet-contacted,
+  // then name. Filtering keeps this order, so the working list is
+  // always the best next calls at the top.
+  const sorted = useMemo(() => {
+    const rank = (x) => priorityOf(x.priority)?.rank ?? 1
+    const fresh = (x) => (x.status === 'not_contacted' && !x.contactedBy ? 0 : 1)
+    return [...contacts].sort((a, b) =>
+      rank(a) - rank(b) || fresh(a) - fresh(b) ||
+      a.business.localeCompare(b.business))
+  }, [contacts])
+
+  // One lowercase haystack per contact, built once — typing in search
+  // never re-lowercases 638 rows.
+  const haystacks = useMemo(() => {
+    const map = new Map()
     for (const x of contacts) {
-      if (c[x.status] !== undefined) c[x.status] += 1
-      if (x.assignedTo === currentUserId) c.mine += 1
-      if (!x.assignedTo) c.unassigned += 1
+      const digits = (x.phone || '').replace(/\D/g, '')
+      map.set(x.id, [x.business, x.person, x.email, x.phone, digits, x.town, x.category, x.notes]
+        .filter(Boolean).join(' ').toLowerCase())
+    }
+    return map
+  }, [contacts])
+
+  const matches = useCallback((x, f, q, skip) => {
+    if (skip !== 'scope') {
+      if (f.scope === 'mine' && x.assignedTo !== currentUserId) return false
+      if (f.scope === 'unassigned' && x.assignedTo) return false
+      if (f.scope !== 'all' && f.scope !== 'mine' && f.scope !== 'unassigned' &&
+          x.assignedTo !== f.scope) return false
+    }
+    if (skip !== 'towns' && f.towns.length && !f.towns.includes(x.town)) return false
+    if (skip !== 'priorities' && f.priorities.length && !f.priorities.includes(x.priority)) return false
+    if (skip !== 'statuses' && f.statuses.length && !f.statuses.includes(x.status) &&
+        !pinnedIds.has(x.id)) return false
+    if (q && !(haystacks.get(x.id) || '').includes(q)) return false
+    return true
+  }, [currentUserId, haystacks, pinnedIds])
+
+  const q = deferredQuery.trim().toLowerCase()
+  const filtered = useMemo(
+    () => sorted.filter((x) => matches(x, filters, q, null)),
+    [sorted, matches, filters, q]
+  )
+
+  // Counts on every chip, cross-filtered: each dimension counts what
+  // you would get with the other filters as they stand.
+  const counts = useMemo(() => {
+    const c = { scope: { all: 0, mine: 0, unassigned: 0 }, towns: {}, priorities: {}, statuses: {} }
+    for (const x of sorted) {
+      if (matches(x, filters, q, 'scope')) {
+        c.scope.all += 1
+        if (x.assignedTo === currentUserId) c.scope.mine += 1
+        if (!x.assignedTo) c.scope.unassigned += 1
+        if (x.assignedTo) c.scope[x.assignedTo] = (c.scope[x.assignedTo] || 0) + 1
+      }
+      if (x.town && matches(x, filters, q, 'towns')) c.towns[x.town] = (c.towns[x.town] || 0) + 1
+      if (x.priority && matches(x, filters, q, 'priorities')) c.priorities[x.priority] = (c.priorities[x.priority] || 0) + 1
+      if (matches(x, filters, q, 'statuses')) c.statuses[x.status] = (c.statuses[x.status] || 0) + 1
     }
     return c
-  }, [contacts, currentUserId])
+  }, [sorted, matches, filters, q, currentUserId])
 
   const towns = useMemo(
     () => [...new Set(contacts.map((x) => x.town).filter(Boolean))].sort(),
     [contacts]
   )
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return contacts.filter((x) => {
-      if (town !== 'all' && x.town !== town) return false
-      if (filter === 'mine' && x.assignedTo !== currentUserId) return false
-      if (filter === 'unassigned' && x.assignedTo) return false
-      if (PRIORITIES.some((p) => p.value === filter) && x.priority !== filter) return false
-      if (!['all', 'mine', 'unassigned'].includes(filter) && !PRIORITIES.some((p) => p.value === filter) && x.status !== filter) return false
-      if (!q) return true
-      return [x.business, x.person, x.email, x.phone, x.notes]
-        .some((v) => (v || '').toLowerCase().includes(q))
+  const totalCounts = useMemo(() => ({
+    mine: contacts.filter((x) => x.assignedTo === currentUserId).length,
+    unassigned: contacts.filter((x) => !x.assignedTo).length,
+    toContact: contacts.filter((x) => x.status === 'not_contacted' && !x.contactedBy).length
+  }), [contacts, currentUserId])
+
+  const patchOne = useCallback((id, fields) => {
+    patchContacts((prev) => prev.map((x) => (x.id === id ? { ...x, ...fields } : x)))
+  }, [patchContacts])
+
+  const setBusy = useCallback((id, on) => {
+    setBusyIds((prev) => {
+      const next = new Set(prev)
+      if (on) next.add(id); else next.delete(id)
+      return next
     })
-  }, [contacts, filter, query, currentUserId, town])
+  }, [])
+
+  // Optimistic single-row action: patch the row now, save in the
+  // background, put the old values back if the save fails. No full
+  // refetch, so the list never jumps under your thumb.
+  const act = useCallback(async (contact, fields, serverFn) => {
+    const snapshot = {}
+    for (const k of Object.keys(fields)) snapshot[k] = contact[k]
+    setError('')
+    patchOne(contact.id, fields)
+    setPinnedIds((prev) => new Set(prev).add(contact.id))
+    setBusy(contact.id, true)
+    try {
+      await serverFn()
+    } catch (e) {
+      patchOne(contact.id, snapshot)
+      setError(e.message || 'Could not save. Try again.')
+      refreshContacts()
+    } finally {
+      setBusy(contact.id, false)
+    }
+  }, [patchOne, setBusy, refreshContacts])
+
+  const claimFields = useCallback((x) =>
+    isSales && !x.assignedTo
+      ? { assignedTo: currentUserId, assignedName: myName, assignedColor: myColor, canEdit: true }
+      : {}, [isSales, currentUserId, myName, myColor])
+
+  const onMark = useCallback((x) => act(x, {
+    contactedBy: currentUserId, contactedName: myName, contactedColor: myColor,
+    contactedAt: new Date().toISOString(),
+    status: x.status === 'not_contacted' ? 'contacted' : x.status,
+    lastTouch: new Date().toISOString().slice(0, 10),
+    ...claimFields(x)
+  }, () => markContacted(x.id)), [act, currentUserId, myName, myColor, claimFields])
+
+  const onUndo = useCallback((x) => act(x, {
+    contactedBy: null, contactedName: null, contactedColor: null, contactedAt: null,
+    status: x.status === 'contacted' ? 'not_contacted' : x.status
+  }, () => undoContacted(x.id)), [act])
+
+  // Pipeline stage move. Keeps contacted_by/at consistent with the
+  // Mark contacted rules: moving past Not contacted stamps first
+  // touch (and claims an unassigned contact for a rep); moving back
+  // clears it. Server order matters around do_not_call, which the
+  // mark RPC refuses.
+  const onMoveStage = useCallback((x, stage) => {
+    if (stageOf(x.status) === stage && x.status === stage) return
+    const fields = { status: stage, lastTouch: new Date().toISOString().slice(0, 10) }
+    if (stage !== 'not_contacted' && stage !== 'do_not_call' && !x.contactedBy) {
+      Object.assign(fields, {
+        contactedBy: currentUserId, contactedName: myName, contactedColor: myColor,
+        contactedAt: new Date().toISOString(), ...claimFields(x)
+      })
+    }
+    if (stage === 'not_contacted' && x.contactedBy) {
+      Object.assign(fields, { contactedBy: null, contactedName: null, contactedColor: null, contactedAt: null })
+    }
+    return act(x, fields, async () => {
+      if (stage === 'not_contacted') {
+        if (x.contactedBy) await undoContacted(x.id)
+        if (x.status !== 'not_contacted' && x.status !== 'contacted') {
+          await updateContact(x.id, { status: 'not_contacted', lastTouch: fields.lastTouch })
+        }
+      } else if (stage === 'do_not_call') {
+        await updateContact(x.id, { status: 'do_not_call', lastTouch: fields.lastTouch })
+      } else {
+        if (!x.contactedBy) {
+          if (x.status === 'do_not_call') {
+            await updateContact(x.id, { status: 'not_contacted' })
+          }
+          await markContacted(x.id)
+        }
+        if (stage !== 'contacted' || (x.status !== 'not_contacted' && x.status !== 'contacted')) {
+          await updateContact(x.id, { status: stage, lastTouch: fields.lastTouch })
+        }
+      }
+    })
+  }, [act, currentUserId, myName, myColor, claimFields])
+
+  const openDetail = useCallback((id) => {
+    scrollRef.current = window.scrollY
+    setSelectedId(id)
+  }, [])
+  const closeDetail = useCallback(() => {
+    setSelectedId(null)
+    requestAnimationFrame(() => window.scrollTo(0, scrollRef.current))
+  }, [])
+
+  const toggleSelected = useCallback((id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }, [])
+
+  // Grow the rendered window as the sentinel nears the screen, so
+  // scrolling feels endless without rendering 638 rows up front.
+  useEffect(() => {
+    const el = sentinelRef.current
+    if (!el || filters.view !== 'list') return
+    const io = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) setShowCount((n) => n + GROW)
+    }, { rootMargin: '600px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [filters.view, filtered.length, showCount])
 
   const selected = contacts.find((x) => x.id === selectedId) || null
-
-  const run = async (fn) => {
-    setBusy(true); setError('')
-    try { await fn(); await refresh() }
-    catch (e) { setError(e.message || 'Could not save. Try again.') }
-    finally { setBusy(false) }
-  }
-
   if (selected) {
     return (
       <ContactDetail
@@ -101,133 +329,481 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
         byAuthId={byAuthId}
         role={role}
         currentUserId={currentUserId}
-        busy={busy}
+        busy={busyIds.has(selected.id)}
         error={error}
-        run={run}
-        onBack={() => setSelectedId(null)}
+        act={act}
+        patchOne={patchOne}
+        onMark={onMark}
+        onUndo={onUndo}
+        patchContacts={patchContacts}
+        refreshContacts={refreshContacts}
+        setError={setError}
+        onBack={closeDetail}
         goOrders={goOrders}
       />
     )
   }
 
+  const quickChip = (label, active, onClick) => (
+    <button className={`chip small${active ? ' on' : ''}`} onClick={onClick}>{label}</button>
+  )
+
   return (
     <div>
-      <div className="screen-head">
+      <div className="screen-head" style={{ marginBottom: 8 }}>
         <div className="row-top">
           <h1>Contacts</h1>
-          <button className="btn ghost small" onClick={() => refresh()} aria-label="Refresh contacts">↻ Refresh</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {!isSales && filters.view === 'list' && (
+              <button className="btn ghost small" aria-pressed={selectMode}
+                onClick={() => { setSelectMode((v) => !v); setSelectedIds(new Set()) }}>
+                {selectMode ? 'Done' : 'Select'}
+              </button>
+            )}
+            <button className="btn ghost small" onClick={() => refreshContacts()} aria-label="Refresh contacts">↻ Refresh</button>
+          </div>
         </div>
         <p>
-          {isSales
-            ? `${counts.all} contacts · ${counts.mine} yours · ${counts.unassigned} unassigned. Contacted marks show for everyone.`
-            : `${contacts.length} contacts · ${counts.unassigned} unassigned.`}
+          {contacts.length} contacts · {totalCounts.toContact} to contact · {totalCounts.unassigned} unassigned.
+          Contacted marks show for everyone.
         </p>
       </div>
 
-      <div style={{ marginBottom: 12 }}>
-        <button className="btn primary block" onClick={() => setShowForm((v) => !v)}>
-          {showForm ? 'Close new contact form' : '+ Add contact'}
-        </button>
-      </div>
       {showForm && (
         <AddContactForm
-          busy={busy}
+          busy={formBusy}
           contacts={contacts}
           towns={towns}
           members={members}
           isSales={isSales}
           onCancel={() => setShowForm(false)}
-          onSubmit={(values) => run(async () => {
-            await addContact({ ...values, assignedTo: isSales ? currentUserId : (values.assignedTo || null) })
-            setShowForm(false)
-          })}
+          onSubmit={async (values) => {
+            setFormBusy(true); setError('')
+            try {
+              const assignedTo = isSales ? currentUserId : (values.assignedTo || null)
+              const created = await addContact({ ...values, assignedTo })
+              const assignee = assignedTo ? byAuthId[assignedTo] : null
+              patchContacts((prev) => [...prev, {
+                ...created,
+                canEdit: !isSales || !assignedTo || assignedTo === currentUserId,
+                assignedName: assignee?.name || assignee?.email || null,
+                assignedColor: assignee ? memberColor(assignee) : null,
+                createdName: myName
+              }])
+              setShowForm(false)
+              setQuery(values.business)
+            } catch (e) {
+              setError(e.message || 'Could not save. Try again.')
+            } finally { setFormBusy(false) }
+          }}
         />
       )}
 
-      <div className="field">
-        <input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search business, person, email or phone" aria-label="Search contacts" />
-      </div>
-
-      <div className="chips">
-        <button className={`chip${filter === 'all' ? ' on' : ''}`} onClick={() => setFilter('all')}>All ({counts.all})</button>
-        <button className={`chip${filter === 'mine' ? ' on' : ''}`} onClick={() => setFilter('mine')}>Mine ({counts.mine})</button>
-        <button className={`chip${filter === 'unassigned' ? ' on' : ''}`} onClick={() => setFilter('unassigned')}>Unassigned ({counts.unassigned})</button>
-        {CONTACT_STATUSES.map((s) => (
-          <button key={s.value} className={`chip${filter === s.value ? ' on' : ''}`} onClick={() => setFilter(s.value)}>
-            {s.label} ({counts[s.value]})
+      <div className="contacts-toolbar">
+        <div className="contacts-searchrow">
+          <input className="input" type="search" value={query}
+            onChange={(e) => { setQuery(e.target.value); setShowCount(PAGE) }}
+            placeholder="Search business, town, person, phone" aria-label="Search contacts" />
+          <div className="segmented" role="group" aria-label="View">
+            <button className={filters.view === 'list' ? 'on' : ''} aria-pressed={filters.view === 'list'}
+              onClick={() => setFilter({ view: 'list' })}>List</button>
+            <button className={filters.view === 'pipeline' ? 'on' : ''} aria-pressed={filters.view === 'pipeline'}
+              onClick={() => setFilter({ view: 'pipeline' })}>Pipeline</button>
+          </div>
+        </div>
+        <div className="chiprow">
+          {quickChip(`To contact (${counts.statuses.not_contacted || 0})`,
+            filters.statuses.includes('not_contacted'),
+            () => toggleIn('statuses', 'not_contacted'))}
+          {quickChip(`Mine (${counts.scope.mine})`, filters.scope === 'mine',
+            () => setFilter({ scope: filters.scope === 'mine' ? 'all' : 'mine' }))}
+          {quickChip(`Unassigned (${counts.scope.unassigned})`, filters.scope === 'unassigned',
+            () => setFilter({ scope: filters.scope === 'unassigned' ? 'all' : 'unassigned' }))}
+          {quickChip(`Green (${counts.priorities.should_contact || 0})`,
+            filters.priorities.includes('should_contact'),
+            () => toggleIn('priorities', 'should_contact'))}
+          <button className={`chip small${showFilters ? ' on' : ''}`} aria-expanded={showFilters}
+            onClick={() => setShowFilters((v) => !v)}>
+            Filters{activeCount ? ` (${activeCount} on)` : ''}
           </button>
-        ))}
+          {activeCount > 0 && (
+            <button className="chip small clear" onClick={clearFilters}>Clear all</button>
+          )}
+        </div>
       </div>
-      <div className="chips">
-        <button className={`chip${town === 'all' ? ' on' : ''}`} onClick={() => setTown('all')}>All towns</button>
-        {towns.map((t) => (
-          <button key={t} className={`chip${town === t ? ' on' : ''}`} onClick={() => setTown(t)}>{t}</button>
-        ))}
-        {PRIORITIES.map((p) => (
-          <button key={p.value} className={`chip${filter === p.value ? ' on' : ''}`} onClick={() => setFilter(p.value)}>
-            <span className="dot" style={{ background: p.color, marginRight: 6 }} />{p.label}
-          </button>
-        ))}
-      </div>
+      {showFilters && (
+          <div className="filter-panel">
+            <div className="filter-label">Who is working it</div>
+            <div className="chiprow wrap">
+              <button className={`chip small${filters.scope === 'all' ? ' on' : ''}`}
+                onClick={() => setFilter({ scope: 'all' })}>Everyone ({counts.scope.all})</button>
+              <button className={`chip small${filters.scope === 'mine' ? ' on' : ''}`}
+                onClick={() => setFilter({ scope: 'mine' })}>Mine ({counts.scope.mine})</button>
+              <button className={`chip small${filters.scope === 'unassigned' ? ' on' : ''}`}
+                onClick={() => setFilter({ scope: 'unassigned' })}>Unassigned ({counts.scope.unassigned})</button>
+              {!isSales && members.filter((m) => m.authId && m.authId !== currentUserId).map((m) => (
+                <button key={m.id} className={`chip small${filters.scope === m.authId ? ' on' : ''}`}
+                  onClick={() => setFilter({ scope: m.authId })}>
+                  <span className="dot" style={{ background: memberColor(m), marginRight: 6 }} />
+                  {m.name || m.email} ({counts.scope[m.authId] || 0})
+                </button>
+              ))}
+            </div>
+            <div className="filter-label">Status</div>
+            <div className="chiprow wrap">
+              {CONTACT_STATUSES.map((s) => (
+                <button key={s.value} aria-pressed={filters.statuses.includes(s.value)}
+                  className={`chip small${filters.statuses.includes(s.value) ? ' on' : ''}`}
+                  onClick={() => toggleIn('statuses', s.value)}>
+                  {s.label} ({counts.statuses[s.value] || 0})
+                </button>
+              ))}
+            </div>
+            <div className="filter-label">Priority</div>
+            <div className="chiprow wrap">
+              {PRIORITIES.map((p) => (
+                <button key={p.value} aria-pressed={filters.priorities.includes(p.value)}
+                  className={`chip small${filters.priorities.includes(p.value) ? ' on' : ''}`}
+                  onClick={() => toggleIn('priorities', p.value)}>
+                  <span className="dot" style={{ background: p.color, marginRight: 6 }} />
+                  {p.label} ({counts.priorities[p.value] || 0})
+                </button>
+              ))}
+            </div>
+            <div className="filter-label">Town</div>
+            <div className="chiprow wrap">
+              {towns.map((t) => (
+                <button key={t} aria-pressed={filters.towns.includes(t)}
+                  className={`chip small${filters.towns.includes(t) ? ' on' : ''}`}
+                  onClick={() => toggleIn('towns', t)}>
+                  {t} ({counts.towns[t] || 0})
+                </button>
+              ))}
+            </div>
+          </div>
+      )}
 
       {error && <p className="error">{error}</p>}
+      <p className="contacts-count" aria-live="polite">
+        Showing {filtered.length} of {contacts.length}
+        {filters.view === 'pipeline' ? ' in the pipeline' : ', best calls first'}
+      </p>
 
       {filtered.length === 0 ? (
-        <p className="empty">Nothing matches that search or filter.</p>
+        <div className="empty">
+          <p>Nothing matches that search and filters.</p>
+          <button className="btn small" onClick={() => { clearFilters(); setQuery('') }}>Clear search and filters</button>
+        </div>
+      ) : filters.view === 'pipeline' ? (
+        <PipelineBoard
+          contacts={filtered}
+          role={role}
+          currentUserId={currentUserId}
+          busyIds={busyIds}
+          onOpen={openDetail}
+          onMoveRequest={setMoveTarget}
+          onMoveStage={onMoveStage}
+        />
       ) : (
-        filtered.slice(0, showCount).map((x) => {
-          const color = priorityOf(x.priority)?.color || x.assignedColor || '#55555f'
-          const dnc = x.status === 'do_not_call'
-          return (
-            <div key={x.id} className="rowcard" style={{ borderLeft: `5px solid ${dnc ? 'var(--bad)' : color}` }}>
-              <button className="rowcard-main" onClick={() => setSelectedId(x.id)}>
-                <div className="row-top">
-                  <span className="name">{x.business}</span>
-                  <span className="pill" style={dnc ? { background: 'rgba(248,113,113,0.18)', color: 'var(--bad)' } : undefined}>
-                    {statusLabel(x.status)}
-                  </span>
-                </div>
-                <div className="row-sub">
-                  {[x.town, x.category, x.phone, x.email].filter(Boolean).join(' · ') || 'No phone or email on file'}
-                </div>
-                <div className="row-meta">
-                  {x.assignedTo ? (
-                    <span className="creator-chip">
-                      <span className="dot" style={{ background: x.assignedColor || '#8a8a94' }} />
-                      {x.assignedName || 'Assigned'}
-                    </span>
-                  ) : <span>Unassigned</span>}
-                  <ContactedChip contact={x} />
-                  {x.nextStep && <span>Next: {x.nextStep}</span>}
-                </div>
+        <>
+          {filtered.slice(0, showCount).map((x) => (
+            <ContactRow
+              key={x.id}
+              contact={x}
+              role={role}
+              currentUserId={currentUserId}
+              busy={busyIds.has(x.id)}
+              selectMode={selectMode}
+              checked={selectedIds.has(x.id)}
+              onOpen={openDetail}
+              onToggle={toggleSelected}
+              onMark={onMark}
+              onUndo={onUndo}
+            />
+          ))}
+          {filtered.length > showCount && (
+            <>
+              <div ref={sentinelRef} aria-hidden="true" style={{ height: 1 }} />
+              <button className="btn block" onClick={() => setShowCount((n) => n + GROW)}>
+                Show more ({filtered.length - showCount} left)
               </button>
-              {canMark(x, role, currentUserId) && (
-                <button className="btn small contact-mark" disabled={busy}
-                  onClick={() => run(() => markContacted(x.id))}>
-                  Mark contacted
-                </button>
-              )}
-              {canUndo(x, role, currentUserId) && x.status === 'contacted' && (
-                <button className="btn ghost small contact-mark" disabled={busy}
-                  onClick={() => run(() => undoContacted(x.id))}>
-                  Undo contacted
-                </button>
-              )}
-            </div>
-          )
-        })
+            </>
+          )}
+        </>
       )}
-      {filtered.length > showCount && (
-        <button className="btn block" onClick={() => setShowCount((n) => n + 100)}>
-          Show more ({filtered.length - showCount} left)
-        </button>
+
+      {selectMode && (
+        <BulkAssignBar
+          count={selectedIds.size}
+          totalShown={filtered.length}
+          members={members}
+          onSelectAll={() => setSelectedIds(new Set(filtered.map((x) => x.id)))}
+          onCancel={() => { setSelectMode(false); setSelectedIds(new Set()) }}
+          onAssign={async (assignedTo) => {
+            const ids = [...selectedIds]
+            if (!ids.length) return
+            const assignee = assignedTo ? byAuthId[assignedTo] : null
+            const before = contacts.filter((x) => selectedIds.has(x.id))
+            setError('')
+            patchContacts((prev) => prev.map((x) => selectedIds.has(x.id)
+              ? { ...x, assignedTo: assignedTo || null,
+                  assignedName: assignee?.name || assignee?.email || null,
+                  assignedColor: assignee ? memberColor(assignee) : null }
+              : x))
+            setSelectMode(false); setSelectedIds(new Set())
+            try {
+              await assignContacts(ids, assignedTo || null)
+            } catch (e) {
+              const restore = new Map(before.map((x) => [x.id, x]))
+              patchContacts((prev) => prev.map((x) => restore.get(x.id) || x))
+              setError(e.message || 'Could not assign. Try again.')
+              refreshContacts()
+            }
+          }}
+        />
       )}
-      {!showForm && (
+
+      {moveTarget && (
+        <StagePicker
+          contact={moveTarget}
+          onClose={() => setMoveTarget(null)}
+          onPick={(stage) => { onMoveStage(moveTarget, stage); setMoveTarget(null) }}
+        />
+      )}
+
+      {!showForm && !selectMode && (
         <button className="fab" onClick={() => { setShowForm(true); window.scrollTo({ top: 0 }) }} aria-label="Add contact">
           + Add contact
         </button>
       )}
+    </div>
+  )
+}
+
+const ContactRow = memo(function ContactRow({ contact: x, role, currentUserId, busy, selectMode, checked, onOpen, onToggle, onMark, onUndo }) {
+  const color = priorityOf(x.priority)?.color || x.assignedColor || '#55555f'
+  const dnc = x.status === 'do_not_call'
+  return (
+    <div className={`rowcard contact-row${checked ? ' checked' : ''}`}
+      style={{ borderLeft: `5px solid ${dnc ? 'var(--bad)' : color}` }}>
+      <button className="rowcard-main" aria-pressed={selectMode ? checked : undefined}
+        onClick={() => (selectMode ? onToggle(x.id) : onOpen(x.id))}>
+        <div className="row-top">
+          <span className="name">
+            {selectMode && <span className={`select-box${checked ? ' on' : ''}`} aria-hidden="true">{checked ? '✓' : ''}</span>}
+            {x.business}
+          </span>
+          <span className="pill" style={dnc ? { background: 'rgba(248,113,113,0.18)', color: 'var(--bad)' } : undefined}>
+            {statusLabel(x.status)}
+          </span>
+        </div>
+        <div className="row-sub">
+          {[x.town, x.category, x.phone, x.email].filter(Boolean).join(' · ') || 'No phone or email on file'}
+        </div>
+        <div className="row-meta">
+          {x.assignedTo ? (
+            <span className="creator-chip">
+              <span className="dot" style={{ background: x.assignedColor || '#8a8a94' }} />
+              {x.assignedName || 'Assigned'}
+            </span>
+          ) : <span>Unassigned</span>}
+          <ContactedChip contact={x} />
+          {x.nextStep && <span>Next: {x.nextStep}</span>}
+        </div>
+      </button>
+      {!selectMode && !dnc && (x.phone || x.email || canMark(x, role, currentUserId) || canUndo(x, role, currentUserId)) && (
+        <div className="contact-actions">
+          {x.phone && <a className="btn small" href={telHref(x.phone)} aria-label={`Call ${x.business}`}>Call</a>}
+          {x.phone && <a className="btn small" href={smsHref(x.phone)} aria-label={`Text ${x.business}`}>Text</a>}
+          {!x.phone && x.email && <a className="btn small" href={`mailto:${x.email}`}>Email</a>}
+          {canMark(x, role, currentUserId) && (
+            <button className="btn small primary" disabled={busy} onClick={() => onMark(x)}>
+              Mark contacted
+            </button>
+          )}
+          {canUndo(x, role, currentUserId) && x.status === 'contacted' && (
+            <button className="btn ghost small" disabled={busy} onClick={() => onUndo(x)}>
+              Undo contacted
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+})
+
+function PipelineBoard({ contacts, role, currentUserId, busyIds, onOpen, onMoveRequest, onMoveStage }) {
+  const [dragOver, setDragOver] = useState(null)
+  const byStage = useMemo(() => {
+    const map = {}
+    for (const s of STAGES) map[s.value] = []
+    for (const x of contacts) (map[stageOf(x.status)] || map.not_contacted).push(x)
+    return map
+  }, [contacts])
+  return (
+    <div className="pipeline" role="region" aria-label="Contacts pipeline">
+      {STAGES.map((stage) => (
+        <PipelineColumn
+          key={stage.value}
+          stage={stage}
+          contacts={byStage[stage.value]}
+          allContacts={contacts}
+          role={role}
+          currentUserId={currentUserId}
+          busyIds={busyIds}
+          dragOver={dragOver === stage.value}
+          setDragOver={setDragOver}
+          onOpen={onOpen}
+          onMoveRequest={onMoveRequest}
+          onMoveStage={onMoveStage}
+        />
+      ))}
+    </div>
+  )
+}
+
+function PipelineColumn({ stage, contacts, allContacts, role, currentUserId, busyIds, dragOver, setDragOver, onOpen, onMoveRequest, onMoveStage }) {
+  const [showCount, setShowCount] = useState(30)
+  const bodyRef = useRef(null)
+  const sentinelRef = useRef(null)
+  useEffect(() => { setShowCount(30) }, [contacts.length])
+  useEffect(() => {
+    const el = sentinelRef.current
+    if (!el) return
+    const io = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) setShowCount((n) => n + 40)
+    }, { root: bodyRef.current, rootMargin: '400px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [contacts.length, showCount])
+  const dnc = stage.value === 'do_not_call'
+  return (
+    <section
+      className={`pipeline-col${dnc ? ' dnc' : ''}${dragOver ? ' dragover' : ''}`}
+      aria-label={`${stage.label}, ${contacts.length} contacts`}
+      onDragOver={(e) => { e.preventDefault(); setDragOver(stage.value) }}
+      onDragLeave={() => setDragOver(null)}
+      onDrop={(e) => {
+        e.preventDefault(); setDragOver(null)
+        const id = Number(e.dataTransfer.getData('text/plain'))
+        const dragged = allContacts.find((x) => x.id === id)
+        if (dragged && canMove(dragged, role, currentUserId)) onMoveStage(dragged, stage.value)
+      }}
+    >
+      <header className="pipeline-head">
+        <span>{stage.label}</span>
+        <span className="pipeline-total">{contacts.length}</span>
+      </header>
+      <div className="pipeline-body" ref={bodyRef}>
+        {contacts.length === 0 && <p className="pipeline-empty">Nothing here.</p>}
+        {contacts.slice(0, showCount).map((x) => (
+          <PipelineCard
+            key={x.id}
+            contact={x}
+            role={role}
+            currentUserId={currentUserId}
+            busy={busyIds.has(x.id)}
+            onOpen={onOpen}
+            onMoveRequest={onMoveRequest}
+          />
+        ))}
+        {contacts.length > showCount && (
+          <>
+            <div ref={sentinelRef} aria-hidden="true" style={{ height: 1 }} />
+            <button className="btn small block" onClick={() => setShowCount((n) => n + 40)}>
+              Show more ({contacts.length - showCount} left)
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
+const PipelineCard = memo(function PipelineCard({ contact: x, role, currentUserId, busy, onOpen, onMoveRequest }) {
+  const movable = canMove(x, role, currentUserId) && !busy
+  return (
+    <article
+      className="pipeline-card"
+      draggable={movable}
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/plain', String(x.id))
+        e.dataTransfer.effectAllowed = 'move'
+      }}
+    >
+      <button className="rowcard-main" onClick={() => onOpen(x.id)}>
+        <div className="name">
+          <span className="dot" style={{ background: priorityOf(x.priority)?.color || '#55555f', marginRight: 7 }} />
+          {x.business}
+        </div>
+        <div className="row-sub">
+          {[x.town, x.phone].filter(Boolean).join(' · ') || 'No phone on file'}
+        </div>
+        <div className="row-meta">
+          {x.assignedTo ? (
+            <span className="creator-chip">
+              <span className="dot" style={{ background: x.assignedColor || '#8a8a94' }} />
+              {x.assignedName || 'Assigned'}
+            </span>
+          ) : <span>Unassigned</span>}
+          {(x.status === 'emailed' || x.status === 'called') && <span>{statusLabel(x.status)}</span>}
+        </div>
+      </button>
+      <div className="contact-actions">
+        {x.phone && x.status !== 'do_not_call' && (
+          <a className="btn small" href={telHref(x.phone)} aria-label={`Call ${x.business}`}>Call</a>
+        )}
+        {x.phone && x.status !== 'do_not_call' && (
+          <a className="btn small" href={smsHref(x.phone)} aria-label={`Text ${x.business}`}>Text</a>
+        )}
+        {movable && (
+          <button className="btn small" onClick={() => onMoveRequest(x)} aria-label={`Move ${x.business} to another stage`}>
+            Move
+          </button>
+        )}
+      </div>
+    </article>
+  )
+})
+
+function StagePicker({ contact, onClose, onPick }) {
+  const current = stageOf(contact.status)
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={`Move ${contact.business}`}>
+      <div className="card stage-sheet">
+        <h2>Move {contact.business}</h2>
+        <p style={{ color: 'var(--muted)', marginTop: 0 }}>Now: {statusLabel(contact.status)}</p>
+        <div className="stage-options">
+          {STAGES.map((s) => (
+            <button key={s.value} className={`btn${s.value === current ? ' primary' : ''}`}
+              disabled={s.value === current} onClick={() => onPick(s.value)}>
+              {s.label}{s.value === current ? ' (current)' : ''}
+            </button>
+          ))}
+          <button className="btn ghost" onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function BulkAssignBar({ count, totalShown, members, onSelectAll, onCancel, onAssign }) {
+  const [assignee, setAssignee] = useState('')
+  return (
+    <div className="bulk-bar" role="region" aria-label="Bulk assign">
+      <span className="bulk-count">{count} selected</span>
+      <button className="btn ghost small" onClick={onSelectAll}>Select all {totalShown} shown</button>
+      <select className="input bulk-select" value={assignee} aria-label="Assign selected contacts to"
+        onChange={(e) => setAssignee(e.target.value)}>
+        <option value="">Unassigned</option>
+        {members.filter((m) => m.authId).map((m) => (
+          <option key={m.id} value={m.authId}>{m.name || m.email}</option>
+        ))}
+      </select>
+      <button className="btn primary small" disabled={!count} onClick={() => onAssign(assignee || null)}>
+        Assign
+      </button>
+      <button className="btn ghost small" onClick={onCancel}>Cancel</button>
     </div>
   )
 }
@@ -302,7 +878,7 @@ function AddContactForm({ onSubmit, onCancel, busy, contacts = [], towns = [], m
   )
 }
 
-function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, error, run, onBack, goOrders }) {
+function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, error, act, patchOne, onMark, onUndo, patchContacts, refreshContacts, setError, onBack, goOrders }) {
   const [notes, setNotes] = useState(contact.notes || '')
   const [notesSaved, setNotesSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -317,6 +893,7 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
     notesTimer.current = setTimeout(async () => {
       try {
         await updateContact(contact.id, { notes: value })
+        patchOne(contact.id, { notes: value })
         setNotesSaved(true)
       } catch { /* error surfaces on next action */ }
     }, 700)
@@ -362,7 +939,7 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
       <div className="card">
         {contact.phone && (
           <div className="kv"><span className="k">Phone</span>
-            <span className="v"><a href={`tel:${contact.phone.replace(/[^+\d]/g, '')}`}>{contact.phone}</a></span></div>
+            <span className="v"><a href={telHref(contact.phone)}>{contact.phone}</a></span></div>
         )}
         {contact.email && (
           <div className="kv"><span className="k">Email</span>
@@ -392,15 +969,13 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
         )}
         <div className="btnrow" style={{ marginTop: 12 }}>
           {canMark(contact, role, currentUserId) && (
-            <button className="btn primary" disabled={busy}
-              onClick={() => run(() => markContacted(contact.id))}>Mark contacted</button>
+            <button className="btn primary" disabled={busy} onClick={() => onMark(contact)}>Mark contacted</button>
           )}
           {canUndo(contact, role, currentUserId) && contact.status === 'contacted' && (
-            <button className="btn ghost" disabled={busy}
-              onClick={() => run(() => undoContacted(contact.id))}>Undo contacted</button>
+            <button className="btn ghost" disabled={busy} onClick={() => onUndo(contact)}>Undo contacted</button>
           )}
-          {contact.phone && <a className="btn" href={`tel:${contact.phone.replace(/[^+\d]/g, '')}`}>Call</a>}
-          {contact.phone && <a className="btn" href={`sms:${contact.phone.replace(/[^+\d]/g, '')}`}>Text</a>}
+          {contact.phone && !dnc && <a className="btn" href={telHref(contact.phone)}>Call</a>}
+          {contact.phone && !dnc && <a className="btn" href={smsHref(contact.phone)}>Text</a>}
           {contact.email && <a className="btn" href={`mailto:${contact.email}`}>Email</a>}
           <button className="btn primary" onClick={convert}>Convert to order</button>
         </div>
@@ -415,10 +990,12 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
         <div className="chips" style={{ marginBottom: 0 }}>
           {CONTACT_STATUSES.map((s) => (
             <button key={s.value} className={`chip${contact.status === s.value ? ' on' : ''}`} disabled={busy}
-              onClick={() => run(() => updateContact(contact.id, {
-                status: s.value,
-                lastTouch: new Date().toISOString().slice(0, 10)
-              }))}>
+              onClick={() => act(contact,
+                { status: s.value, lastTouch: new Date().toISOString().slice(0, 10) },
+                () => updateContact(contact.id, {
+                  status: s.value,
+                  lastTouch: new Date().toISOString().slice(0, 10)
+                }))}>
               {s.label}
             </button>
           ))}
@@ -432,14 +1009,25 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
             <p style={{ margin: 0 }}>This one is yours.</p>
           ) : (
             <button className="btn primary block" disabled={busy}
-              onClick={() => run(() => updateContact(contact.id, { assignedTo: currentUserId }))}>
+              onClick={() => act(contact,
+                { assignedTo: currentUserId, canEdit: true,
+                  assignedName: byAuthId[currentUserId]?.name || null,
+                  assignedColor: byAuthId[currentUserId] ? memberColor(byAuthId[currentUserId]) : null },
+                () => updateContact(contact.id, { assignedTo: currentUserId }))}>
               Claim this contact
             </button>
           )
         ) : (
           <Field label="Assign to">
             <select className="input" value={contact.assignedTo || ''} disabled={busy}
-              onChange={(e) => run(() => updateContact(contact.id, { assignedTo: e.target.value || null }))}>
+              onChange={(e) => {
+                const assignedTo = e.target.value || null
+                const next = assignedTo ? byAuthId[assignedTo] : null
+                act(contact,
+                  { assignedTo, assignedName: next?.name || next?.email || null,
+                    assignedColor: next ? memberColor(next) : null },
+                  () => updateContact(contact.id, { assignedTo }))
+              }}>
               <option value="">Unassigned</option>
               {members.filter((m) => m.authId).map((m) => (
                 <option key={m.id} value={m.authId}>{m.name || m.email}</option>
@@ -466,7 +1054,16 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
               <div className="btnrow">
                 <button className="btn ghost" onClick={() => setConfirmDelete(false)}>Keep it</button>
                 <button className="btn danger" disabled={busy}
-                  onClick={() => run(async () => { await deleteContact(contact.id); onBack() })}>
+                  onClick={async () => {
+                    setError('')
+                    patchContacts((prev) => prev.filter((x) => x.id !== contact.id))
+                    onBack()
+                    try { await deleteContact(contact.id) }
+                    catch (e) {
+                      setError(e.message || 'Could not delete. Try again.')
+                      refreshContacts()
+                    }
+                  }}>
                   Yes, delete
                 </button>
               </div>

@@ -512,9 +512,15 @@ const mapContact = (row) => ({
 // allows (own assigned + unassigned pool for Sales, all for owner).
 // Board-only contacts carry notes: null — private, not empty.
 export async function listContacts() {
+  // Trimmed columns only: the board carries every shared field, the
+  // full-row read only adds the private notes/next_step where RLS
+  // allows. Fetching select=* from both nearly doubled the payload
+  // (638 contacts) for no extra information.
   const [board, full] = await Promise.all([
-    supabase.from('contact_board').select('*').order('business', { ascending: true }),
-    supabase.from('contacts').select('*')
+    supabase.from('contact_board')
+      .select('id,business,person,email,phone,status,town,category,priority,assigned_to,contacted_by,contacted_at,last_touch,created_by,assigned_name,assigned_color,contacted_name,contacted_color,created_name')
+      .order('business', { ascending: true }),
+    supabase.from('contacts').select('id,notes,next_step')
   ])
   if (board.error) throw board.error
   const fullById = {}
@@ -525,6 +531,16 @@ export async function listContacts() {
     mapped.canEdit = Boolean(mine)
     return mapped
   })
+}
+
+// Owner/co-owner bulk assign: one update for the whole selection.
+export async function assignContacts(ids, assignedTo) {
+  if (!ids.length) return
+  const { error } = await supabase
+    .from('contacts')
+    .update({ assigned_to: assignedTo || null, updated_at: new Date().toISOString() })
+    .in('id', ids)
+  if (error) throw error
 }
 
 export async function markContacted(id) {
