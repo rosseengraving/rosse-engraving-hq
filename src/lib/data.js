@@ -258,9 +258,11 @@ export async function getAccessRequestForEmail(email) {
 }
 
 // Owner only. Invite a person directly, without them having to request
-// first: creates a pending access request for them, then approves it,
-// which sends the invite email. They set up their own username and
-// password from the invite link, exactly as if they had requested access.
+// first: creates a pending access request for them, then approves it.
+// Approving emails them a setup link when email sending works; until a
+// real email sender is set up it returns a setup link for the owner to
+// send himself. Either way they set up their own username and password,
+// exactly as if they had requested access.
 export async function invitePerson({ name, email, role }) {
   const cleanName = (name || '').trim()
   const cleanEmail = (email || '').trim().toLowerCase()
@@ -273,19 +275,30 @@ export async function invitePerson({ name, email, role }) {
     .select()
     .single()
   if (error) {
-    if (error.code === '23505') throw new Error('That email already has a live access request.')
-    throw error
+    if (error.code === '23505') throw new Error('That email already has a live invite or access request. It is listed above.')
+    throw new Error('Could not create the invite. Check your connection and try again.')
   }
   const request = mapAccessRequest(data)
-  await approveAccessRequest(request.id, finalRole)
-  return request
+  const result = await approveAccessRequest(request.id, finalRole)
+  return { ...request, emailSent: result?.emailSent === true, setupLink: result?.setupLink || '' }
 }
 
-// Owner only. Sends the invite email and marks the request approved.
+// Owner only. Approves the request and marks it approved. Returns
+// { emailSent, setupLink } — setupLink is set when the invite email
+// could not be sent and the owner needs to pass the link on himself.
 export async function approveAccessRequest(requestId, role) {
   const result = await invokeAccessFunction({ action: 'approve', requestId, role })
   if (result?.error) throw new Error(result.error)
   return result
+}
+
+// Owner only. Fresh setup link for an invite already sent, for when the
+// first link expired or never arrived. No email is sent.
+export async function getSetupLink(requestId) {
+  const result = await invokeAccessFunction({ action: 'link', requestId })
+  if (result?.error) throw new Error(result.error)
+  if (!result?.setupLink) throw new Error('Could not create a setup link. Try again.')
+  return result.setupLink
 }
 
 // Owner only. Cancel an invite that was already sent: the request is

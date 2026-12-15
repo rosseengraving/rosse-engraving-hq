@@ -230,7 +230,20 @@ async function handleApprove(req: Request, body: Record<string, unknown>) {
     .maybeSingle()
   if (reqError || !request) return jsonResponse(req, 404, { error: 'Request not found.' })
   if (request.status === 'approved' && request.invited_auth_id) {
-    return jsonResponse(req, 200, { ok: true, alreadyApproved: true, invitedAuthId: request.invited_auth_id })
+    // Already approved: hand back a fresh setup link instead of sending
+    // another invite email (see the fallback note below).
+    const { data: link } = await admin.auth.admin.generateLink({
+      type: 'magiclink',
+      email: request.email,
+      options: { redirectTo: APP_URL },
+    })
+    return jsonResponse(req, 200, {
+      ok: true,
+      alreadyApproved: true,
+      invitedAuthId: request.invited_auth_id,
+      emailSent: false,
+      setupLink: link?.properties?.action_link || '',
+    })
   }
   if (request.status !== 'pending') {
     return jsonResponse(req, 400, { error: `This request is already ${request.status}.` })
@@ -259,9 +272,33 @@ async function handleApprove(req: Request, body: Record<string, unknown>) {
       data: { access_request_id: request.id, name: request.name },
     },
   )
-  if (inviteError || !invite?.user?.id) {
+  // No custom email sender is set up yet, and Supabase's built-in mailer
+  // will not email people outside the project team — so the invite email
+  // fails for exactly the people being invited. When that happens, make
+  // the same single-use setup link without sending email and hand it back
+  // to the owner, who sends it to the person himself (text or email).
+  // Once a real sender (Resend SMTP) is configured, the email path above
+  // starts working and this fallback stops triggering.
+  let invitedAuthId = invite?.user?.id || ''
+  let setupLink = ''
+  let emailSent = !!invitedAuthId
+  if (!invitedAuthId) {
     console.error('inviteUserByEmail failed:', inviteError?.message)
-    return jsonResponse(req, 502, { error: 'Could not send the invite email. Try again.' })
+    const { data: link, error: linkError } = await admin.auth.admin.generateLink({
+      type: 'invite',
+      email: request.email,
+      options: {
+        redirectTo: APP_URL,
+        data: { access_request_id: request.id, name: request.name },
+      },
+    })
+    if (linkError || !link?.user?.id || !link?.properties?.action_link) {
+      console.error('generateLink (invite) failed:', linkError?.message)
+      return jsonResponse(req, 502, { error: 'Could not create the invite. Try again.' })
+    }
+    invitedAuthId = link.user.id
+    setupLink = link.properties.action_link
+    emailSent = false
   }
 
   const { error: updateError } = await admin
@@ -271,7 +308,7 @@ async function handleApprove(req: Request, body: Record<string, unknown>) {
       approved_role: role,
       decided_at: new Date().toISOString(),
       decided_by: user.id,
-      invited_auth_id: invite.user.id,
+      invited_auth_id: invitedAuthId,
       invite_sent_at: new Date().toISOString(),
     })
     .eq('id', requestId)
@@ -281,9 +318,49 @@ async function handleApprove(req: Request, body: Record<string, unknown>) {
     // tapped Approve twice at once). Surface it — the request can be
     // re-approved safely, and approve is idempotent above.
     console.error('approve status update failed:', updateError.message)
-    return jsonResponse(req, 502, { error: 'The invite was sent but the request was not marked approved. Try again.' })
+    return jsonResponse(req, 502, { error: 'The invite was created but the request was not marked approved. Try again.' })
   }
-  return jsonResponse(req, 200, { ok: true, invitedAuthId: invite.user.id })
+  return jsonResponse(req, 200, { ok: true, invitedAuthId, emailSent, setupLink })
+}
+
+// --- action: link ---------------------------------------------------------
+// Owner only. Fresh setup link for an invite that was already approved
+// (the first link expired, or the email never arrived). The invitee's
+// account already exists, so this is a magic link to the same setup
+// screen. Generating a new link does not send any email.
+async function handleLink(req: Request, body: Record<string, unknown>) {
+  const user = await callerUser(req)
+  if (!user) return jsonResponse(req, 401, { error: 'Sign in first.' })
+  const admin = adminClient()
+  if (!(await isOwner(admin, user.id))) {
+    return jsonResponse(req, 403, { error: 'Only the owner can get a setup link.' })
+  }
+  const requestId = typeof body.requestId === 'string' ? body.requestId : ''
+  if (!requestId) return jsonResponse(req, 400, { error: 'requestId is required.' })
+  const { data: request, error: reqError } = await admin
+    .from('access_requests')
+    .select('id, name, email, status')
+    .eq('id', requestId)
+    .maybeSingle()
+  if (reqError || !request) return jsonResponse(req, 404, { error: 'Request not found.' })
+  if (request.status !== 'approved') {
+    return jsonResponse(req, 400, { error: 'That invite is not waiting on setup.' })
+  }
+  const { data: link, error: linkError } = await admin.auth.admin.generateLink({
+    type: 'magiclink',
+    email: request.email,
+    options: { redirectTo: APP_URL },
+  })
+  if (linkError || !link?.properties?.action_link) {
+    console.error('generateLink (magiclink) failed:', linkError?.message)
+    return jsonResponse(req, 502, { error: 'Could not create a setup link. Try again.' })
+  }
+  await admin
+    .from('access_requests')
+    .update({ invite_sent_at: new Date().toISOString() })
+    .eq('id', requestId)
+    .eq('status', 'approved')
+  return jsonResponse(req, 200, { ok: true, setupLink: link.properties.action_link })
 }
 
 // --- action: complete -----------------------------------------------------
@@ -404,6 +481,7 @@ Deno.serve(async (req: Request) => {
   const action = typeof body.action === 'string' ? body.action : ''
   if (action === 'notify') return await handleNotify(req, body)
   if (action === 'approve') return await handleApprove(req, body)
+  if (action === 'link') return await handleLink(req, body)
   if (action === 'complete') return await handleComplete(req, body)
-  return jsonResponse(req, 400, { error: 'Unknown action. Use notify, approve or complete.' })
+  return jsonResponse(req, 400, { error: 'Unknown action. Use notify, approve, link or complete.' })
 })

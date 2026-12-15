@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { canManagePeople, ROLES, roleLabel } from '../lib/format'
-import { approveAccessRequest, cancelInvite, declineAccessRequest, invitePerson, listAccessRequests, removeMember, setMemberColor } from '../lib/data'
+import { approveAccessRequest, cancelInvite, declineAccessRequest, getSetupLink, invitePerson, listAccessRequests, removeMember, setMemberColor } from '../lib/data'
 import { MEMBER_COLORS, memberColor } from '../lib/colors'
 import { Field, Notice } from '../components/ui'
 import { shortDate } from '../lib/format'
@@ -25,6 +25,7 @@ export default function People({ members, role, refresh, currentEmail, highlight
   const [requests, setRequests] = useState([])
   const [requestsError, setRequestsError] = useState('')
   const [notice, setNotice] = useState('')
+  const [setupLink, setSetupLink] = useState(null) // { email, link }
 
   // Pending access requests — owner and co-owner only. Sales cannot
   // read this table at all (RLS), so it is only loaded for those roles.
@@ -91,10 +92,18 @@ export default function People({ members, role, refresh, currentEmail, highlight
           owner={owner}
           highlightId={highlightRequestId}
           onChanged={async () => { await loadRequests(); await refresh() }}
+          onSetupLink={(email, link) => { setNotice(''); setSetupLink({ email, link }) }}
         />
       )}
       {requestsError && <p className="error">{requestsError}</p>}
       {notice && <p style={{ color: 'var(--accent)', fontSize: 14, margin: '8px 0' }}>{notice}</p>}
+      {setupLink && (
+        <SetupLinkBox
+          email={setupLink.email}
+          link={setupLink.link}
+          onClose={() => setSetupLink(null)}
+        />
+      )}
 
       {!owner && (
         <Notice>
@@ -174,9 +183,14 @@ export default function People({ members, role, refresh, currentEmail, highlight
               onSubmit={(values) =>
                 run(async () => {
                   setNotice('')
-                  await invitePerson(values)
+                  setSetupLink(null)
+                  const result = await invitePerson(values)
                   setShowForm(false)
-                  setNotice(`Invite sent to ${values.email.trim().toLowerCase()}. They get an email to set up their own username and password. It shows under "Invites sent" above until they finish setup.`)
+                  if (result.setupLink) {
+                    setSetupLink({ email: result.email, link: result.setupLink })
+                  } else {
+                    setNotice(`Invite sent to ${result.email}. They get an email to set up their own username and password. It shows under "Invites sent" above until they finish setup.`)
+                  }
                   await loadRequests()
                 })
               }
@@ -190,12 +204,55 @@ export default function People({ members, role, refresh, currentEmail, highlight
   )
 }
 
+// Shown when the invite email could not be sent (no email sender set up
+// yet): the owner copies this setup link and sends it to the person
+// himself. The link is single-use and expires in about a day; a fresh
+// one can be made any time from "Invites sent".
+function SetupLinkBox({ email, link, onClose }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
+  return (
+    <div className="card mt">
+      <h3>Invite ready for {email}</h3>
+      <p style={{ margin: '8px 0 0', fontSize: 14 }}>
+        The invite email could not be sent from the app yet, so send them
+        this setup link yourself — text or email works. They open it, pick
+        a username and password, and they are on the team. The link works
+        once and expires in about a day. If it expires, tap
+        &quot;Get setup link&quot; under Invites sent for a fresh one.
+      </p>
+      <input
+        className="input"
+        style={{ marginTop: 12 }}
+        type="text"
+        readOnly
+        value={link}
+        onFocus={(e) => e.target.select()}
+        aria-label="Setup link"
+      />
+      <div className="btnrow" style={{ marginTop: 10 }}>
+        <button type="button" className="btn ghost small" onClick={onClose}>Done</button>
+        <button type="button" className="btn primary small" onClick={copy}>
+          {copied ? 'Copied' : 'Copy setup link'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // People who asked to join the team and are waiting on the owner.
 // Only the owner can approve or decline. Approving sends the person
 // an invite email to set up their own username and password — the
 // owner never sees or sets their password. Declining sends no email;
 // the person simply never gets a setup link.
-function AccessRequests({ requests, owner, highlightId, onChanged }) {
+function AccessRequests({ requests, owner, highlightId, onChanged, onSetupLink }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -213,12 +270,31 @@ function AccessRequests({ requests, owner, highlightId, onChanged }) {
     setNotice('')
     setBusy(true)
     try {
-      await approveAccessRequest(req.id, approveRole)
+      const result = await approveAccessRequest(req.id, approveRole)
       setApproveId(null)
-      setNotice(`Invite sent to ${req.email}. They get an email to set up their own username and password.`)
+      if (result?.setupLink && onSetupLink) {
+        onSetupLink(req.email, result.setupLink)
+      } else {
+        setNotice(`Invite sent to ${req.email}. They get an email to set up their own username and password.`)
+      }
       await onChanged()
     } catch (e) {
       setError(e.message || 'Could not send the invite. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const freshLink = async (req) => {
+    setError('')
+    setNotice('')
+    setBusy(true)
+    try {
+      const link = await getSetupLink(req.id)
+      if (onSetupLink) onSetupLink(req.email, link)
+      await onChanged()
+    } catch (e) {
+      setError(e.message || 'Could not create a setup link. Try again.')
     } finally {
       setBusy(false)
     }
@@ -351,7 +427,10 @@ function AccessRequests({ requests, owner, highlightId, onChanged }) {
                   </button>
                 </div>
               ) : (
-                <div style={{ marginTop: 10 }}>
+                <div className="btnrow" style={{ marginTop: 10 }}>
+                  <button className="btn ghost small" disabled={busy} onClick={() => freshLink(req)}>
+                    {busy ? 'Making link…' : 'Get setup link'}
+                  </button>
                   <button className="btn danger small" disabled={busy} onClick={() => setCancelId(req.id)}>
                     Cancel invite
                   </button>
@@ -573,9 +652,9 @@ function AddPersonForm({ onSubmit, onCancel, busy }) {
     >
       <h2>Invite person</h2>
       <p className="mt" style={{ fontSize: 14 }}>
-        They get an email to set up their own username and password. You never
-        see or set their password. They can also ask for access themselves
-        from the sign-in screen, and you approve them here.
+        They set up their own username and password from a setup link. You
+        never see or set their password. If the invite email cannot be
+        sent, the app gives you the link to send them yourself.
       </p>
       <Field label="Email">
         <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
