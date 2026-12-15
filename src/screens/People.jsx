@@ -1,10 +1,20 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { canManagePeople, ROLES, roleLabel } from '../lib/format'
-import { approveAccessRequest, declineAccessRequest, invitePerson, listAccessRequests, removeMember, setMemberColor } from '../lib/data'
+import { approveAccessRequest, cancelInvite, declineAccessRequest, invitePerson, listAccessRequests, removeMember, setMemberColor } from '../lib/data'
 import { MEMBER_COLORS, memberColor } from '../lib/colors'
 import { Field, Notice } from '../components/ui'
 import { shortDate } from '../lib/format'
+
+// "Dec 14, 2026, 9:59 PM" in Landon's timezone, for invite timestamps.
+const dateTime = (iso) => {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('en-CA', {
+    timeZone: 'America/Edmonton',
+    month: 'short', day: 'numeric', year: 'numeric',
+    hour: 'numeric', minute: '2-digit',
+  })
+}
 
 export default function People({ members, role, refresh, currentEmail, highlightRequestId }) {
   const owner = canManagePeople(role)
@@ -14,6 +24,7 @@ export default function People({ members, role, refresh, currentEmail, highlight
   const [confirmId, setConfirmId] = useState(null)
   const [requests, setRequests] = useState([])
   const [requestsError, setRequestsError] = useState('')
+  const [notice, setNotice] = useState('')
 
   // Pending access requests — owner and co-owner only. Sales cannot
   // read this table at all (RLS), so it is only loaded for those roles.
@@ -83,6 +94,7 @@ export default function People({ members, role, refresh, currentEmail, highlight
         />
       )}
       {requestsError && <p className="error">{requestsError}</p>}
+      {notice && <p style={{ color: 'var(--accent)', fontSize: 14, margin: '8px 0' }}>{notice}</p>}
 
       {!owner && (
         <Notice>
@@ -161,8 +173,11 @@ export default function People({ members, role, refresh, currentEmail, highlight
               onCancel={() => setShowForm(false)}
               onSubmit={(values) =>
                 run(async () => {
+                  setNotice('')
                   await invitePerson(values)
                   setShowForm(false)
+                  setNotice(`Invite sent to ${values.email.trim().toLowerCase()}. They get an email to set up their own username and password. It shows under "Invites sent" above until they finish setup.`)
+                  await loadRequests()
                 })
               }
             />
@@ -187,9 +202,11 @@ function AccessRequests({ requests, owner, highlightId, onChanged }) {
   const [approveId, setApproveId] = useState(null)
   const [approveRole, setApproveRole] = useState('sales')
   const [declineId, setDeclineId] = useState(null)
+  const [cancelId, setCancelId] = useState(null)
 
   const pending = requests.filter((r) => r.status === 'pending')
-  const decided = requests.filter((r) => r.status !== 'pending')
+  const sent = requests.filter((r) => r.status === 'approved')
+  const decided = requests.filter((r) => r.status === 'completed' || r.status === 'declined')
 
   const approve = async (req) => {
     setError('')
@@ -202,6 +219,22 @@ function AccessRequests({ requests, owner, highlightId, onChanged }) {
       await onChanged()
     } catch (e) {
       setError(e.message || 'Could not send the invite. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const cancel = async (req) => {
+    setError('')
+    setNotice('')
+    setBusy(true)
+    try {
+      await cancelInvite(req.id)
+      setCancelId(null)
+      setNotice(`Invite to ${req.email} cancelled. Their setup link no longer works.`)
+      await onChanged()
+    } catch (e) {
+      setError(e.message || 'Could not cancel the invite. Try again.')
     } finally {
       setBusy(false)
     }
@@ -228,12 +261,12 @@ function AccessRequests({ requests, owner, highlightId, onChanged }) {
       {error && <p className="error">{error}</p>}
       {notice && <p style={{ color: 'var(--accent)', fontSize: 14, margin: '8px 0' }}>{notice}</p>}
 
-      {pending.length === 0 && decided.length === 0 && (
-        <p className="empty">No one has asked for access.</p>
+      {pending.length === 0 && sent.length === 0 && decided.length === 0 && (
+        <p className="empty">No one has asked for access, and no invites have been sent.</p>
       )}
 
-      {pending.length === 0 && decided.length > 0 && (
-        <p className="empty">No requests waiting — see below for past requests.</p>
+      {pending.length === 0 && (sent.length > 0 || decided.length > 0) && (
+        <p className="empty">No requests waiting.</p>
       )}
 
       {pending.map((req) => {
@@ -295,12 +328,46 @@ function AccessRequests({ requests, owner, highlightId, onChanged }) {
         )
       })}
 
+      {sent.length > 0 && (
+        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, marginTop: 12 }}>
+          <h3 style={{ margin: '0 0 8px' }}>Invites sent</h3>
+          {sent.map((req) => (
+            <div key={req.id} style={{ marginTop: 12 }}>
+              <div className="row-top">
+                <span className="name">{req.name}</span>
+                <span className="pill">Invite sent</span>
+              </div>
+              <div className="row-sub">{req.email}</div>
+              <div className="row-sub">
+                {roleLabel(req.approvedRole || req.requestedRole || 'sales')}
+                {req.inviteSentAt ? ` · Sent ${dateTime(req.inviteSentAt)}` : ' · Sent'}
+                {' · Waiting for them to finish setup'}
+              </div>
+              {owner && (cancelId === req.id ? (
+                <div className="btnrow" style={{ marginTop: 10 }}>
+                  <button className="btn ghost small" disabled={busy} onClick={() => setCancelId(null)}>Keep invite</button>
+                  <button className="btn danger small" disabled={busy} onClick={() => cancel(req)}>
+                    {busy ? 'Cancelling…' : 'Yes, cancel invite'}
+                  </button>
+                </div>
+              ) : (
+                <div style={{ marginTop: 10 }}>
+                  <button className="btn danger small" disabled={busy} onClick={() => setCancelId(req.id)}>
+                    Cancel invite
+                  </button>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+
       {decided.length > 0 && (
         <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, marginTop: 12 }}>
           <h3 style={{ margin: '0 0 8px' }}>Past requests</h3>
           {decided.map((req) => (
             <div key={req.id} className="row-sub" style={{ marginTop: 6 }}>
-              {req.name} · {req.email} · {req.status === 'approved' ? `Approved as ${roleLabel(req.approvedRole || 'sales')}` : req.status === 'completed' ? 'Set up — on the team' : 'Declined'} · {shortDate(req.requestedAt)}
+              {req.name} · {req.email} · {req.status === 'completed' ? `Setup complete — on the team${req.completedAt ? ` · ${dateTime(req.completedAt)}` : ''}` : 'Declined or cancelled'} · {shortDate(req.requestedAt)}
             </div>
           ))}
         </div>

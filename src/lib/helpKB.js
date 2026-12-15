@@ -231,9 +231,10 @@ export const HELP_ENTRIES = [
       'Tap the "+ Invite person" button.',
       'Type their name and their email.',
       'Pick their role: Owner, Co-owner, or Sales.',
-      'Tap "Send invite". They get an email to set up their own username and password.'
+      'Tap "Send invite". They get an email to set up their own username and password.',
+      'The app confirms "Invite sent" and lists it under "Invites sent" on the People tab until they finish setup.'
     ],
-    note: 'You never see or set their password. They pick it themselves. They can also ask for access themselves from the sign-in screen, and you approve them on the People tab.'
+    note: 'You never see or set their password. They pick it themselves. They can also ask for access themselves from the sign-in screen, and you approve them on the People tab. An invite you sent by mistake can be cancelled under "Invites sent".'
   },
   {
     id: 'request-access',

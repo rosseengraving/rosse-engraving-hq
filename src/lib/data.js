@@ -288,6 +288,18 @@ export async function approveAccessRequest(requestId, role) {
   return result
 }
 
+// Owner only. Cancel an invite that was already sent: the request is
+// marked declined, so the setup link can no longer finish setup (the
+// Edge Function only completes approved requests). No email is sent.
+export async function cancelInvite(id) {
+  const { error } = await supabase
+    .from('access_requests')
+    .update({ status: 'declined', decided_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('status', 'approved')
+  if (error) throw error
+}
+
 // Owner only. No email is sent — the requester simply never gets a setup link.
 export async function declineAccessRequest(id) {
   const { error } = await supabase
