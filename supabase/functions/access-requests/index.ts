@@ -25,9 +25,10 @@
 //   supabase functions deploy access-requests
 //   supabase secrets set RESEND_API_KEY=... OWNER_EMAIL=rosseengraving@gmail.com \
 //     APP_URL=https://rosseengraving.github.io/rosse-engraving-hq/ \
-//     RESEND_FROM="Rosse Engraving HQ <onboarding@resend.dev>"
-//   (RESEND_FROM must be a sender verified in Resend for production;
-//    onboarding@resend.dev is Resend's test sender and works as-is.)
+//     RESEND_FROM="Rosse Engraving HQ <hq@rosseengraving.ca>"
+//   (RESEND_FROM must be on a domain verified in Resend. HQ uses
+//    hq@rosseengraving.ca; configured Dec 14, 2026 with Resend SMTP
+//    for Supabase Auth invite emails as well.)
 // Dashboard settings that go with it (see docs/request-access-design.md):
 //   - Auth > Providers > Email: turn OFF "Allow new users to sign up",
 //     so this flow is the only way a new account is created.
@@ -272,13 +273,11 @@ async function handleApprove(req: Request, body: Record<string, unknown>) {
       data: { access_request_id: request.id, name: request.name },
     },
   )
-  // No custom email sender is set up yet, and Supabase's built-in mailer
-  // will not email people outside the project team — so the invite email
-  // fails for exactly the people being invited. When that happens, make
+  // Resend SMTP is configured for Auth invite emails. If sending ever
+  // fails anyway, make
   // the same single-use setup link without sending email and hand it back
   // to the owner, who sends it to the person himself (text or email).
-  // Once a real sender (Resend SMTP) is configured, the email path above
-  // starts working and this fallback stops triggering.
+  // The copy-link fallback stays as a backup.
   let invitedAuthId = invite?.user?.id || ''
   let setupLink = ''
   let emailSent = !!invitedAuthId

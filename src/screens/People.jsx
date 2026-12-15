@@ -222,7 +222,7 @@ function SetupLinkBox({ email, link, onClose }) {
     <div className="card mt">
       <h3>Invite ready for {email}</h3>
       <p style={{ margin: '8px 0 0', fontSize: 14 }}>
-        The invite email could not be sent from the app yet, so send them
+        The invite email could not be sent, so send them
         this setup link yourself — text or email works. They open it, pick
         a username and password, and they are on the team. The link works
         once and expires in about a day. If it expires, tap
