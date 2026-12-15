@@ -16,6 +16,46 @@
 
 export const HELP_ENTRIES = [
   {
+    id: 'quote-calculator',
+    question: 'How do I quote a job?',
+    keywords: ['quote', 'calculator', 'price', 'how much', 'cost', 'discount'],
+    intro: '',
+    steps: [
+      'Tap the Prices tab. The quote calculator is at the top.',
+      'Pick the product, type the quantity, and tick Detailed or Front & back if they apply.',
+      'Volume discounts come off on their own: 25+ cups 5% off, 50+ business cups 10% off.',
+      'Metal cards are $2.00 flat. A bulk discount goes in the Extra discount box, same as on the invoice. Ask Landon before promising one.',
+      'Tap "Copy / share quote" to send the breakdown to the customer.'
+    ],
+    note: 'Custom jobs, photo work, and bring-your-own items go through Landon first.'
+  },
+  {
+    id: 'find-order',
+    question: 'How do I find an order?',
+    keywords: ['find order', 'search order', 'sort', 'overdue', 'balance owing', 'not priced', 'filter orders'],
+    intro: '',
+    steps: [
+      'On the Orders tab, type a customer, item, or note in the search box.',
+      'Quick filters narrow it down: Open, Overdue, Balance owing, or Not priced. They stack with the status chips.',
+      'Use Sort orders to switch between newest, due soonest, balance owing, or customer A to Z. The app remembers your pick.',
+      'Open an order and scroll to "This customer" to see their other orders, or start a new order for them.'
+    ],
+    note: 'Sales only ever sees their own orders here.'
+  },
+  {
+    id: 'backup-export',
+    question: 'How do I back up or export the data?',
+    keywords: ['backup', 'export', 'csv', 'download', 'spreadsheet'],
+    intro: '',
+    steps: [
+      'Tap the Review tab and scroll to "Backup and export".',
+      '"Orders CSV" downloads the orders you can see as a spreadsheet file.',
+      '"Full backup (JSON)" downloads everything you can see in one file. Keep it somewhere safe, like Drive.',
+      'Owner and co-owner also get a Contacts CSV button.'
+    ],
+    note: 'An export only contains what your account can already see in the app.'
+  },
+  {
     id: 'contacts',
     question: 'How do contacts work?',
     keywords: [

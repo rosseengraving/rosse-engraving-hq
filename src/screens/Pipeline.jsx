@@ -4,6 +4,7 @@ import { addPayment, addStep, createOrder, deleteOrder, deleteStep, toggleStep, 
 import { Field, MoneyLine, Notice, StatusPill } from '../components/ui'
 import { memberColor, membersByAuthId } from '../lib/colors'
 import { BUSINESS } from '../lib/config'
+import { QUICK_FILTERS, ORDER_SORTS, quickFilterMatch, sortOrders, customerHistory } from '../lib/orderList'
 
 const ALL = 'all'
 
@@ -19,6 +20,14 @@ const dueFlag = (o) => {
 
 export default function Pipeline({ orders, stock, members = [], role, refresh }) {
   const [filter, setFilter] = useState(ALL)
+  const [quick, setQuick] = useState(() => {
+    try { return window.localStorage.getItem('hq-orders-quick') || 'all' } catch { return 'all' }
+  })
+  const [sort, setSort] = useState(() => {
+    try { return window.localStorage.getItem('hq-orders-sort') || 'newest' } catch { return 'newest' }
+  })
+  useEffect(() => { try { window.localStorage.setItem('hq-orders-quick', quick) } catch { /* ignore */ } }, [quick])
+  useEffect(() => { try { window.localStorage.setItem('hq-orders-sort', sort) } catch { /* ignore */ } }, [sort])
   const [query, setQuery] = useState('')
   const [showForm, setShowForm] = useState(() => {
     // Convert-to-order from Contacts lands here with the form open and
@@ -37,8 +46,9 @@ export default function Pipeline({ orders, stock, members = [], role, refresh })
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return orders.filter((o) => {
+    const matched = orders.filter((o) => {
       if (filter !== ALL && o.status !== filter) return false
+      if (!quickFilterMatch(o, quick)) return false
       if (!q) return true
       return (
         (o.customerName || '').toLowerCase().includes(q) ||
@@ -46,7 +56,14 @@ export default function Pipeline({ orders, stock, members = [], role, refresh })
         (o.notes || '').toLowerCase().includes(q)
       )
     })
-  }, [orders, filter, query])
+    return sortOrders(matched, sort)
+  }, [orders, filter, quick, sort, query])
+
+  const quickCounts = useMemo(() => {
+    const c = {}
+    for (const f of QUICK_FILTERS) c[f.id] = orders.filter((o) => quickFilterMatch(o, f.id)).length
+    return c
+  }, [orders])
 
   const selected = orders.find((o) => o.id === selectedId) || null
   const creatorByAuthId = useMemo(() => membersByAuthId(members), [members])
@@ -66,6 +83,18 @@ export default function Pipeline({ orders, stock, members = [], role, refresh })
         order={selected}
         stock={stock}
         role={role}
+        history={customerHistory(orders, selected)}
+        onOpenOrder={(id) => setSelectedId(id)}
+        onNewForCustomer={() => {
+          try {
+            window.localStorage.setItem(ORDER_DRAFT_KEY, JSON.stringify({
+              customerName: selected.customerName, itemDescription: '', stockItemId: '',
+              quantity: 1, totalCad: '', dueDate: '', notes: ''
+            }))
+          } catch { /* ignore */ }
+          setSelectedId(null)
+          openForm()
+        }}
         onBack={() => setSelectedId(null)}
         refresh={refresh}
       />
@@ -135,6 +164,31 @@ export default function Pipeline({ orders, stock, members = [], role, refresh })
             {s.label} ({counts[s.value]})
           </button>
         ))}
+      </div>
+
+      <div className="chips" aria-label="Quick filters">
+        {QUICK_FILTERS.map((f) => (
+          <button
+            key={f.id}
+            className={`chip${quick === f.id ? ' on' : ''}`}
+            onClick={() => setQuick(f.id)}
+          >
+            {f.label} ({quickCounts[f.id]})
+          </button>
+        ))}
+      </div>
+
+      <div className="field">
+        <label className="hint" htmlFor="orders-sort">Sort orders</label>
+        <select
+          id="orders-sort"
+          className="input"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+          aria-label="Sort orders"
+        >
+          {ORDER_SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
       </div>
 
       {error && <p className="error">{error}</p>}
@@ -295,7 +349,7 @@ function AddOrderForm({ onSubmit, onCancel, busy, isSales, stock }) {
   )
 }
 
-function OrderDetail({ order, stock, role, onBack, refresh }) {
+function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCustomer, onBack, refresh }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
@@ -484,6 +538,30 @@ function OrderDetail({ order, stock, role, onBack, refresh }) {
       <div className="btnrow" style={{ marginBottom: 12 }}>
         <button className="btn" disabled={busy} onClick={duplicate}>Duplicate order</button>
         <button className="btn" disabled={busy} onClick={shareSummary}>Share summary</button>
+      </div>
+
+      <h3 className="section-title">This customer</h3>
+      <div className="card">
+        {history.length === 0 ? (
+          <p style={{ margin: '0 0 8px' }}>No other orders for {order.customerName} yet.</p>
+        ) : (
+          history.map((h) => (
+            <button key={h.id} className="rowcard" style={{ marginBottom: 8 }} onClick={() => onOpenOrder && onOpenOrder(h.id)}>
+              <div className="row-top">
+                <span className="name">{h.itemDescription} · ×{h.quantity}</span>
+                <span className="price">{money(h.totalCad)}</span>
+              </div>
+              <div className="row-meta">
+                <StatusPill status={h.status} />
+                <span>{shortDate(h.createdAt)}</span>
+                {h.balanceCad !== null && h.balanceCad > 0 && <span>Balance <b>{money(h.balanceCad)}</b></span>}
+              </div>
+            </button>
+          ))
+        )}
+        <button className="btn block" disabled={busy} onClick={() => onNewForCustomer && onNewForCustomer()}>
+          + New order for {order.customerName}
+        </button>
       </div>
 
       <h3 className="section-title">Record a payment</h3>

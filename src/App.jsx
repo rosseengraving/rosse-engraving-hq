@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { isConfigured, supabase } from './lib/supabase'
 import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listCommissionPayouts, listContacts, listMembers, listOrders, listStock } from './lib/data'
 import { roleLabel } from './lib/format'
 import { useInstallPrompt } from './lib/useInstallPrompt'
 import InstallButton from './components/InstallButton'
 import Auth from './screens/Auth'
-import Help from './screens/Help'
-import Install from './screens/Install'
-import Pipeline from './screens/Pipeline'
 import Setup from './screens/Setup'
-import Stock from './screens/Stock'
-import Turnaround from './screens/Turnaround'
-import Review from './screens/Review'
-import People from './screens/People'
-import Contacts from './screens/Contacts'
-import Prices from './screens/Prices'
+// Screens load on demand so the first paint (sign-in, then Orders)
+// does not wait on every tab's code. Chunks are precached by the
+// service worker, so they still work offline after first load.
+const Help = lazy(() => import('./screens/Help'))
+const Install = lazy(() => import('./screens/Install'))
+const Pipeline = lazy(() => import('./screens/Pipeline'))
+const Stock = lazy(() => import('./screens/Stock'))
+const Turnaround = lazy(() => import('./screens/Turnaround'))
+const Review = lazy(() => import('./screens/Review'))
+const People = lazy(() => import('./screens/People'))
+const Contacts = lazy(() => import('./screens/Contacts'))
+const Prices = lazy(() => import('./screens/Prices'))
 
 // Read a value out of the URL hash (e.g. #access-request=<id> or
 // #access_token=...&type=invite). The hash is used for both the invite
@@ -371,11 +374,15 @@ export default function App() {
         </header>
         {showInstall ? (
           <main className="main">
-            <Install install={install} onBack={() => setShowInstall(false)} />
+            <Suspense fallback={<p className="loading">Loading…</p>}>
+              <Install install={install} onBack={() => setShowInstall(false)} />
+            </Suspense>
           </main>
         ) : showHelp ? (
           <main className="main">
-            <Help onBack={() => setShowHelp(false)} />
+            <Suspense fallback={<p className="loading">Loading…</p>}>
+              <Help onBack={() => setShowHelp(false)} />
+            </Suspense>
           </main>
         ) : (
           <>
@@ -453,15 +460,17 @@ export default function App() {
         {error && <p className="error">{error}</p>}
         {loading && orders.length === 0 && !error && <p className="loading">Loading orders…</p>}
 
+        <Suspense fallback={<p className="loading">Loading…</p>}>
         {effectiveTab === 'pipeline' && <Pipeline orders={orders} stock={stock} members={members} role={role} refresh={refresh} />}
         {effectiveTab === 'stock' && <Stock stock={stock} role={role} refresh={refresh} />}
         {effectiveTab === 'check' && <Turnaround stock={stock} orders={orders} role={role} />}
         {effectiveTab === 'prices' && <Prices />}
-        {effectiveTab === 'review' && <Review orders={orders} members={members} role={role} currentUserId={user.id} payouts={payouts} refreshPayouts={refreshPayouts} />}
+        {effectiveTab === 'review' && <Review orders={orders} members={members} role={role} currentUserId={user.id} payouts={payouts} refreshPayouts={refreshPayouts} contacts={contacts} stock={stock} />}
         {effectiveTab === 'contacts' && <Contacts contacts={contacts} members={members} role={role} currentUserId={user.id} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} />}
         {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} highlightRequestId={highlightRequestId} />}
         {effectiveTab === 'help' && <Help />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('pipeline')} />}
+        </Suspense>
       </main>
 
       <nav className="bottomnav" aria-label="Main">

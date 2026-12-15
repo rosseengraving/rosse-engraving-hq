@@ -5,10 +5,12 @@ import { memberColor } from '../lib/colors'
 import { roleLabel } from '../lib/format'
 import { Field } from '../components/ui'
 import { addCommissionPayout, deleteCommissionPayout } from '../lib/data'
+import { ordersCsv, contactsCsv, backupJson, downloadText } from '../lib/exportData'
+import { edmontonDate } from '../lib/format'
 
 const daysSince = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 864e5))
 
-export default function Review({ orders, members = [], role = null, currentUserId = null, payouts = [], refreshPayouts = () => {} }) {
+export default function Review({ orders, members = [], role = null, currentUserId = null, payouts = [], refreshPayouts = () => {}, contacts = [], stock = [] }) {
   const [month, setMonth] = useState(currentEdmontonMonth())
 
   const summary = useMemo(() => {
@@ -339,6 +341,31 @@ export default function Review({ orders, members = [], role = null, currentUserI
           </div>
         </>
       )}
+
+      <h3 className="section-title">Backup and export</h3>
+      <div className="card">
+        <p style={{ marginTop: 0 }}>
+          Download a copy of what you can see in the app. Keep the backup file
+          somewhere safe, like your Drive. Sales exports cover only their own orders.
+        </p>
+        <div className="btnrow" style={{ flexWrap: 'wrap' }}>
+          <button className="btn" onClick={() => downloadText(`rosse-orders-${edmontonDate(new Date().toISOString())}.csv`, ordersCsv(orders), 'text/csv')}>
+            Orders CSV ({orders.length})
+          </button>
+          {(role === 'owner' || role === 'co_owner') && (
+            <button className="btn" onClick={() => downloadText(`rosse-contacts-${edmontonDate(new Date().toISOString())}.csv`, contactsCsv(contacts), 'text/csv')}>
+              Contacts CSV ({contacts.length})
+            </button>
+          )}
+          <button className="btn primary" onClick={() => downloadText(
+            `rosse-hq-backup-${edmontonDate(new Date().toISOString())}.json`,
+            backupJson({ orders, contacts: (role === 'owner' || role === 'co_owner') ? contacts : [], stock, members, payouts }),
+            'application/json'
+          )}>
+            Full backup (JSON)
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
