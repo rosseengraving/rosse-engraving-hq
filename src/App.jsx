@@ -18,6 +18,7 @@ const Review = lazy(() => import('./screens/Review'))
 const People = lazy(() => import('./screens/People'))
 const Contacts = lazy(() => import('./screens/Contacts'))
 const Prices = lazy(() => import('./screens/Prices'))
+const More = lazy(() => import('./screens/More'))
 
 // Read a value out of the URL hash (e.g. #access-request=<id> or
 // #access_token=...&type=invite). The hash is used for both the invite
@@ -29,17 +30,27 @@ const hashParam = (name) => {
   return match ? decodeURIComponent(match[1]) : null
 }
 
-const TABS = [
+// Bottom bar: five clear destinations for the owner, four for Sales
+// (Landon, Dec 14: "a lot of bs on the bottom... simplify it" and
+// "make sure the sales is super simple"). Everything else — Can we
+// do it, Review, People, Help, Install, and Stock for Sales — lives
+// one tap in under More. Nothing is removed.
+const OWNER_TABS = [
   { id: 'pipeline', label: 'Orders', icon: '▦' },
-  { id: 'stock', label: 'Stock', icon: '▤' },
-  { id: 'check', label: 'Check', icon: '?' },
-  { id: 'prices', label: 'Prices', icon: '$' },
-  { id: 'review', label: 'Review', icon: '≡' },
   { id: 'contacts', label: 'Contacts', icon: '☎' },
-  { id: 'people', label: 'People', icon: '◉' },
-  { id: 'help', label: 'Help', icon: '✦' },
-  { id: 'install', label: 'Install', icon: '↓' }
+  { id: 'stock', label: 'Stock', icon: '▤' },
+  { id: 'prices', label: 'Prices', icon: '$' },
+  { id: 'more', label: 'More', icon: '•••' }
 ]
+const SALES_TABS = [
+  { id: 'pipeline', label: 'Orders', icon: '▦' },
+  { id: 'contacts', label: 'Contacts', icon: '☎' },
+  { id: 'prices', label: 'Prices', icon: '$' },
+  { id: 'more', label: 'More', icon: '•••' }
+]
+// Screens reached through More; the More button stays lit on them.
+const MORE_SCREENS = ['check', 'review', 'people', 'help', 'install', 'stock']
+const ALL_SCREENS = ['pipeline', 'contacts', 'stock', 'prices', 'more', ...MORE_SCREENS]
 
 // Inactivity logout: 10 minutes with no activity signs you out, but at
 // 9 minutes the app asks "Are you still there?" first. Tapping yes
@@ -68,7 +79,7 @@ export default function App() {
     // remember the tab so a restart lands back where you were.
     try {
       const saved = window.localStorage.getItem('hq-tab')
-      return saved && TABS.some((t) => t.id === saved) ? saved : 'pipeline'
+      return saved && ALL_SCREENS.includes(saved) ? saved : 'pipeline'
     } catch {
       return 'pipeline'
     }
@@ -322,7 +333,7 @@ export default function App() {
   const role = member?.role || null
 
   // The approval email deep-links to a request (#access-request=<id>).
-  // When the owner opens it, land on the People tab with that request
+  // When the owner opens it, land under More, then People with that request
   // highlighted.
   useEffect(() => {
     if (highlightRequestId && role === 'owner') setTab('people')
@@ -400,8 +411,7 @@ export default function App() {
     )
   }
 
-  // Once installed, the Install tab hides itself — nothing left to install.
-  const visibleTabs = TABS.filter((t) => t.id !== 'install' || !install.installed)
+  const visibleTabs = role === 'sales' ? SALES_TABS : OWNER_TABS
   const overdueCount = orders.filter((o) =>
     o.dueDate && o.status !== 'picked_up' && o.status !== 'cancelled' &&
     new Date(o.dueDate + 'T23:59:59') < new Date()).length
@@ -411,7 +421,7 @@ export default function App() {
   const followUpDueCount = contacts.filter((x) =>
     x.nextTouchDate && x.nextTouchDate <= todayStr &&
     x.status !== 'customer' && x.status !== 'do_not_call').length
-  const effectiveTab = tab === 'install' && install.installed ? 'pipeline' : tab
+  const effectiveTab = tab === 'install' && install.installed ? 'more' : tab
 
   // Invited person, signed in but not on the team yet: finish setting
   // up their account (username + password) before anything else.
@@ -454,13 +464,19 @@ export default function App() {
         {roleWarning && (
           <div className="notice warn" style={{ marginTop: 8 }}>
             Signed in as {user.email}, but that email is not on the team list yet.
-            You can&apos;t see any orders until Landon adds you on the People tab.
+            You can&apos;t see any orders until Landon adds you under More, then People.
           </div>
         )}
         {error && <p className="error">{error}</p>}
         {loading && orders.length === 0 && !error && <p className="loading">Loading orders…</p>}
 
+        {MORE_SCREENS.includes(effectiveTab) && !(effectiveTab === 'stock' && role !== 'sales') && (
+          <p style={{ margin: '8px 0 0' }}>
+            <button className="btn small ghost" onClick={() => setTab('more')} style={{ minHeight: 44 }}>‹ More</button>
+          </p>
+        )}
         <Suspense fallback={<p className="loading">Loading…</p>}>
+        {effectiveTab === 'more' && <More role={role} installed={install.installed} onOpen={setTab} />}
         {effectiveTab === 'pipeline' && <Pipeline orders={orders} stock={stock} members={members} role={role} refresh={refresh} />}
         {effectiveTab === 'stock' && <Stock stock={stock} role={role} refresh={refresh} />}
         {effectiveTab === 'check' && <Turnaround stock={stock} orders={orders} role={role} />}
@@ -469,7 +485,7 @@ export default function App() {
         {effectiveTab === 'contacts' && <Contacts contacts={contacts} members={members} role={role} currentUserId={user.id} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} />}
         {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} highlightRequestId={highlightRequestId} />}
         {effectiveTab === 'help' && <Help />}
-        {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('pipeline')} />}
+        {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('more')} />}
         </Suspense>
       </main>
 
@@ -477,7 +493,7 @@ export default function App() {
         {visibleTabs.map((t) => (
           <button
             key={t.id}
-            className={effectiveTab === t.id ? 'on' : ''}
+            className={(effectiveTab === t.id || (t.id === 'more' && MORE_SCREENS.includes(effectiveTab) && !(effectiveTab === 'stock' && role !== 'sales'))) ? 'on' : ''}
             onClick={() => setTab(t.id)}
             aria-current={effectiveTab === t.id ? 'page' : undefined}
           >

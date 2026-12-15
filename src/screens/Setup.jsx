@@ -138,7 +138,7 @@ export default function Setup({ user, onSignedIn }) {
         </div>
         <Notice>
           If the link has expired, ask Landon to approve your request again —
-          he can send a fresh invite from the People tab.
+          he can send a fresh invite from More, then People.
         </Notice>
       </div>
     )
@@ -199,7 +199,7 @@ export default function Setup({ user, onSignedIn }) {
         </div>
         <Notice>
           Landon has not approved your request yet, or it was declined.
-          Ask him about it — he approves requests from the People tab.
+          Ask him about it — he approves requests from More, then People.
         </Notice>
       </div>
     )

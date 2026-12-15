@@ -48,7 +48,7 @@ export const HELP_ENTRIES = [
     keywords: ['backup', 'export', 'csv', 'download', 'spreadsheet'],
     intro: '',
     steps: [
-      'Tap the Review tab and scroll to "Backup and export".',
+      'Tap More, then Review, and scroll to "Backup and export".',
       '"Orders CSV" downloads the orders you can see as a spreadsheet file.',
       '"Full backup (JSON)" downloads everything you can see in one file. Keep it somewhere safe, like Drive.',
       'Owner and co-owner also get a Contacts CSV button.'
@@ -192,7 +192,7 @@ export const HELP_ENTRIES = [
     ],
     intro: 'Check before you say yes to a customer.',
     steps: [
-      'Tap the Check tab at the bottom.',
+      'Tap More at the bottom, then "Can we do it?".',
       'Pick which blank the job needs.',
       'Type how many the customer wants.',
       'Pick Simple or Detailed.',
@@ -211,7 +211,7 @@ export const HELP_ENTRIES = [
     ],
     intro: '',
     steps: [
-      'Tap the Review tab at the bottom.',
+      'Tap More at the bottom, then Review.',
       'Pick the month you want to look at.',
       'Read the top numbers: income for the month, orders made, orders finished, and money still owed.'
     ],
@@ -227,14 +227,14 @@ export const HELP_ENTRIES = [
     ],
     intro: '',
     steps: [
-      'Tap the People tab at the bottom.',
+      'Tap More at the bottom, then People.',
       'Tap the "+ Invite person" button.',
       'Type their name and their email.',
       'Pick their role: Owner, Co-owner, or Sales.',
       'Tap "Send invite". They get an email to set up their own username and password.',
-      'The app confirms "Invite sent" and lists it under "Invites sent" on the People tab until they finish setup.'
+      'The app confirms "Invite sent" and lists it under "Invites sent" under More, then People, until they finish setup.'
     ],
-    note: 'You never see or set their password. They pick it themselves. They can also ask for access themselves from the sign-in screen, and you approve them on the People tab. An invite you sent by mistake can be cancelled under "Invites sent".'
+    note: 'You never see or set their password. They pick it themselves. They can also ask for access themselves from the sign-in screen, and you approve them under More, then People. An invite you sent by mistake can be cancelled under "Invites sent".'
   },
   {
     id: 'request-access',
@@ -269,7 +269,7 @@ export const HELP_ENTRIES = [
       'Co-owner: everything the owner can do, except managing people.',
       'Sales: add orders, record payments, add production steps, and change an order\'s status and notes. Sales cannot delete orders, change prices, or tick off production steps.'
     ],
-    note: 'If you cannot do something, check your role on the People tab. It shows next to your name.'
+    note: 'If you cannot do something, check your role under More, then People. It shows next to your name.'
   },
   {
     id: 'install-app',
@@ -498,7 +498,7 @@ export const HELP_ENTRIES = [
     ],
     intro: '',
     steps: [
-      'Tap the People tab.',
+      'Tap More, then People.',
       'Find the person in the list.',
       'Tap "Remove" next to their name.',
       'Tap "Yes, remove".'
@@ -539,7 +539,7 @@ export const HELP_ENTRIES = [
     keywords: ['commission', 'my cut', 'what do i earn', 'earned', 'pending commission', '15%', '10%'],
     intro: '15% on a new customer\'s first order, 10% on repeats.',
     steps: [
-      'Review tab shows what is owed to you, what has been paid to you, and what is pending.',
+      'More, then Review, shows what is owed to you, what has been paid to you, and what is pending.',
       'Owed means the customer paid in full and Landon has not paid the commission out yet. Pending means priced but the customer has not paid in full.',
       'Orders Landon has not priced yet show no estimate.'
     ],
