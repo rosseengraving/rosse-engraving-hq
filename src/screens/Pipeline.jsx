@@ -5,6 +5,7 @@ import { Field, MoneyLine, Notice, StatusPill } from '../components/ui'
 import { memberColor, membersByAuthId } from '../lib/colors'
 import { BUSINESS } from '../lib/config'
 import { QUICK_FILTERS, ORDER_SORTS, quickFilterMatch, sortOrders, customerHistory } from '../lib/orderList'
+import { FilterButton, FilterSheet, FilterGroup, FilterOption } from '../components/FilterSheet'
 
 const ALL = 'all'
 
@@ -19,15 +20,25 @@ const dueFlag = (o) => {
 }
 
 export default function Pipeline({ orders, stock, members = [], role, refresh }) {
-  const [filter, setFilter] = useState(ALL)
-  const [quick, setQuick] = useState(() => {
+  // Only one filter at a time (Landon, Dec 15, 2026): a remembered
+  // quick filter and status from before that rule collapse to the
+  // quick filter. Sort is ordering, not a filter, so it stays put.
+  const savedQuick = (() => {
     try { return window.localStorage.getItem('hq-orders-quick') || 'all' } catch { return 'all' }
+  })()
+  const [filter, setFilter] = useState(() => {
+    if (savedQuick !== 'all') return ALL
+    try { return window.localStorage.getItem('hq-orders-status') || ALL } catch { return ALL }
   })
+  const [quick, setQuick] = useState(savedQuick)
   const [sort, setSort] = useState(() => {
     try { return window.localStorage.getItem('hq-orders-sort') || 'newest' } catch { return 'newest' }
   })
+  useEffect(() => { try { window.localStorage.setItem('hq-orders-status', filter) } catch { /* ignore */ } }, [filter])
   useEffect(() => { try { window.localStorage.setItem('hq-orders-quick', quick) } catch { /* ignore */ } }, [quick])
   useEffect(() => { try { window.localStorage.setItem('hq-orders-sort', sort) } catch { /* ignore */ } }, [sort])
+  // Filter sheet draft: choices only land on Apply; closing changes nothing.
+  const [draft, setDraft] = useState(null)
   const [query, setQuery] = useState('')
   const [showForm, setShowForm] = useState(() => {
     // Convert-to-order from Contacts lands here with the form open and
@@ -76,6 +87,25 @@ export default function Pipeline({ orders, stock, members = [], role, refresh })
     for (const s of STATUSES) c[s.value] = orders.filter((o) => o.status === s.value).length
     return c
   }, [orders])
+
+  const activeLabel =
+    quick !== 'all' ? QUICK_FILTERS.find((f) => f.id === quick)?.label || ''
+    : filter !== ALL ? STATUSES.find((x) => x.value === filter)?.label || ''
+    : ''
+  const draftCount = useMemo(() => {
+    if (!draft) return 0
+    const q = query.trim().toLowerCase()
+    return orders.filter((o) => {
+      if (draft.filter !== ALL && o.status !== draft.filter) return false
+      if (!quickFilterMatch(o, draft.quick)) return false
+      if (!q) return true
+      return (
+        (o.customerName || '').toLowerCase().includes(q) ||
+        (o.itemDescription || '').toLowerCase().includes(q) ||
+        (o.notes || '').toLowerCase().includes(q)
+      )
+    }).length
+  }, [draft, orders, query])
 
   if (selected) {
     return (
@@ -140,7 +170,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh })
         />
       )}
 
-      <div className="field">
+      <div className="filterbar">
         <input
           className="input"
           type="search"
@@ -149,56 +179,77 @@ export default function Pipeline({ orders, stock, members = [], role, refresh })
           placeholder="Search customer, item or notes"
           aria-label="Search orders"
         />
+        <FilterButton
+          activeLabel={activeLabel}
+          onClick={() => setDraft({ filter, quick, sort })}
+        />
       </div>
 
-      <div className="chips">
-        <button className={`chip${filter === ALL ? ' on' : ''}`} onClick={() => setFilter(ALL)}>
-          All ({counts[ALL]})
-        </button>
-        {STATUSES.map((s) => (
-          <button
-            key={s.value}
-            className={`chip${filter === s.value ? ' on' : ''}`}
-            onClick={() => setFilter(s.value)}
-          >
-            {s.label} ({counts[s.value]})
-          </button>
-        ))}
-      </div>
-
-      <div className="chips" aria-label="Quick filters">
-        {QUICK_FILTERS.map((f) => (
-          <button
-            key={f.id}
-            className={`chip${quick === f.id ? ' on' : ''}`}
-            onClick={() => setQuick(f.id)}
-          >
-            {f.label} ({quickCounts[f.id]})
-          </button>
-        ))}
-      </div>
-
-      <div className="field">
-        <label className="hint" htmlFor="orders-sort">Sort orders</label>
-        <select
-          id="orders-sort"
-          className="input"
-          value={sort}
-          onChange={(e) => setSort(e.target.value)}
-          aria-label="Sort orders"
+      {draft && (
+        <FilterSheet
+          applyLabel={`Show ${draftCount} ${draftCount === 1 ? 'order' : 'orders'}`}
+          onClose={() => setDraft(null)}
+          onClearAll={() => setDraft({ filter: ALL, quick: 'all', sort: 'newest' })}
+          onApply={() => {
+            setFilter(draft.filter)
+            setQuick(draft.quick)
+            setSort(draft.sort)
+            setDraft(null)
+          }}
         >
-          {ORDER_SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-        </select>
-      </div>
+          <FilterGroup label="Show">
+            {QUICK_FILTERS.map((f) => (
+              <FilterOption
+                key={f.id}
+                label={f.label}
+                count={quickCounts[f.id]}
+                active={f.id === 'all' ? draft.quick === 'all' && draft.filter === ALL : draft.quick === f.id}
+                onClick={() => setDraft((d) => ({ ...d, quick: f.id, filter: ALL }))}
+              />
+            ))}
+          </FilterGroup>
+          <FilterGroup label="Status">
+            {STATUSES.map((s) => (
+              <FilterOption
+                key={s.value}
+                label={s.label}
+                count={counts[s.value]}
+                active={draft.filter === s.value}
+                onClick={() => setDraft((d) => ({ ...d, filter: s.value, quick: 'all' }))}
+              />
+            ))}
+          </FilterGroup>
+          <FilterGroup label="Sort by">
+            {ORDER_SORTS.map((s) => (
+              <FilterOption
+                key={s.id}
+                label={s.label}
+                active={draft.sort === s.id}
+                onClick={() => setDraft((d) => ({ ...d, sort: s.id }))}
+              />
+            ))}
+          </FilterGroup>
+        </FilterSheet>
+      )}
 
       {error && <p className="error">{error}</p>}
 
       {filtered.length === 0 ? (
-        <p className="empty">
-          {orders.length === 0
-            ? 'No orders yet. Tap + Add order to add the first one.'
-            : 'Nothing matches that search or filter.'}
-        </p>
+        <div className="empty">
+          <p>
+            {orders.length === 0
+              ? 'No orders yet. Tap + Add order to add the first one.'
+              : 'Nothing matches that search or filter.'}
+          </p>
+          {orders.length > 0 && (activeLabel || query) && (
+            <button
+              className="btn small"
+              onClick={() => { setFilter(ALL); setQuick('all'); setQuery('') }}
+            >
+              Clear search and filters
+            </button>
+          )}
+        </div>
       ) : (
         filtered.map((o) => {
           const creator = creatorByAuthId[o.createdBy] || null

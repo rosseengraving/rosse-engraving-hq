@@ -2,6 +2,7 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { addContact, assignContacts, deleteContact, markContacted, undoContacted, updateContact } from '../lib/data'
 import { memberColor, membersByAuthId } from '../lib/colors'
 import { Field, Notice } from '../components/ui'
+import { FilterButton, FilterSheet, FilterGroup, FilterOption } from '../components/FilterSheet'
 import { edmontonDate, shortDate } from '../lib/format'
 
 export const CONTACT_STATUSES = [
@@ -103,14 +104,21 @@ const DEFAULT_FILTERS = { view: 'list', scope: 'all', towns: [], priorities: [],
 function loadFilters() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(FILTER_KEY) || '{}')
-    return {
+    const f = {
       view: saved.view === 'pipeline' ? 'pipeline' : 'list',
       scope: typeof saved.scope === 'string' ? saved.scope : 'all',
-      towns: Array.isArray(saved.towns) ? saved.towns : [],
-      priorities: Array.isArray(saved.priorities) ? saved.priorities : [],
-      statuses: Array.isArray(saved.statuses) ? saved.statuses : [],
+      towns: Array.isArray(saved.towns) ? saved.towns.slice(0, 1) : [],
+      priorities: Array.isArray(saved.priorities) ? saved.priorities.slice(0, 1) : [],
+      statuses: Array.isArray(saved.statuses) ? saved.statuses.slice(0, 1) : [],
       followUp: ['overdue', 'today', 'upcoming'].includes(saved.followUp) ? saved.followUp : ''
     }
+    // Only one filter at a time (Landon, Dec 15, 2026): a remembered
+    // stack from before that rule collapses to the first one set.
+    if (f.scope !== 'all') { f.towns = []; f.priorities = []; f.statuses = []; f.followUp = '' }
+    else if (f.followUp) { f.towns = []; f.priorities = []; f.statuses = [] }
+    else if (f.statuses.length) { f.towns = []; f.priorities = [] }
+    else if (f.priorities.length) { f.towns = [] }
+    return f
   } catch { return { ...DEFAULT_FILTERS } }
 }
 
@@ -119,7 +127,8 @@ const GROW = 60
 
 export default function Contacts({ contacts, members = [], role, currentUserId, refreshContacts, patchContacts, goOrders }) {
   const [filters, setFilters] = useState(loadFilters)
-  const [showFilters, setShowFilters] = useState(false)
+  // Filter sheet draft: choices only land on Apply; closing changes nothing.
+  const [draft, setDraft] = useState(null)
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [selectedId, setSelectedId] = useState(null)
@@ -148,20 +157,19 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
     setFilters((f) => ({ ...f, ...patch }))
     setShowCount(PAGE)
   }, [])
-  const toggleIn = useCallback((key, value) => {
-    setFilters((f) => ({
-      ...f,
-      [key]: f[key].includes(value) ? f[key].filter((v) => v !== value) : [...f[key], value]
-    }))
-    setShowCount(PAGE)
-  }, [])
-  const activeCount =
-    (filters.scope !== 'all' ? 1 : 0) + filters.towns.length +
-    filters.priorities.length + filters.statuses.length +
-    (filters.followUp ? 1 : 0)
   const clearFilters = useCallback(() => {
     setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }))
     setShowCount(PAGE)
+  }, [])
+  // Only one filter at a time: every pick clears the other groups.
+  const pickDraft = useCallback((patch) => {
+    setDraft((d) => (d ? { ...DEFAULT_FILTERS, view: d.view, ...patch } : d))
+  }, [])
+  const pickDraftIn = useCallback((key, value) => {
+    setDraft((d) => (d ? {
+      ...DEFAULT_FILTERS, view: d.view,
+      [key]: d[key].includes(value) ? [] : [value]
+    } : d))
   }, [])
 
   // Sorted once per data change: green first, then not-yet-contacted,
@@ -210,13 +218,20 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
     () => sorted.filter((x) => matches(x, filters, q, null)),
     [sorted, matches, filters, q]
   )
+  const draftCount = useMemo(
+    () => (draft ? sorted.filter((x) => matches(x, draft, q, null)).length : 0),
+    [sorted, matches, draft, q]
+  )
 
-  // Counts on every chip, cross-filtered: each dimension counts what
-  // you would get with the other filters as they stand.
+  // Counts on every option, cross-filtered: each dimension counts what
+  // you would get with the other choices as they stand. While the
+  // filter sheet is open that means the draft, so counts move as you
+  // choose, before anything is applied.
   const counts = useMemo(() => {
+    const cf = draft || filters
     const c = { scope: { all: 0, mine: 0, unassigned: 0 }, towns: {}, priorities: {}, statuses: {}, followUp: { overdue: 0, today: 0, upcoming: 0 } }
     for (const x of sorted) {
-      if (matches(x, filters, q, 'scope')) {
+      if (matches(x, cf, q, 'scope')) {
         c.scope.all += 1
         if (x.assignedTo === currentUserId) c.scope.mine += 1
         if (!x.assignedTo && !x.reservedForEmail) c.scope.unassigned += 1
@@ -226,14 +241,14 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
           c.scope[k] = (c.scope[k] || 0) + 1
         }
       }
-      if (x.town && matches(x, filters, q, 'towns')) c.towns[x.town] = (c.towns[x.town] || 0) + 1
-      if (x.priority && matches(x, filters, q, 'priorities')) c.priorities[x.priority] = (c.priorities[x.priority] || 0) + 1
-      if (matches(x, filters, q, 'statuses')) c.statuses[x.status] = (c.statuses[x.status] || 0) + 1
+      if (x.town && matches(x, cf, q, 'towns')) c.towns[x.town] = (c.towns[x.town] || 0) + 1
+      if (x.priority && matches(x, cf, q, 'priorities')) c.priorities[x.priority] = (c.priorities[x.priority] || 0) + 1
+      if (matches(x, cf, q, 'statuses')) c.statuses[x.status] = (c.statuses[x.status] || 0) + 1
       const fu = followUpState(x)
-      if (fu && matches(x, filters, q, 'followUp')) c.followUp[fu] += 1
+      if (fu && matches(x, cf, q, 'followUp')) c.followUp[fu] += 1
     }
     return c
-  }, [sorted, matches, filters, q, currentUserId])
+  }, [sorted, matches, filters, draft, q, currentUserId])
 
   const reservedPeople = useMemo(() => {
     const map = new Map()
@@ -249,6 +264,21 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
     () => [...new Set(contacts.map((x) => x.town).filter(Boolean))].sort(),
     [contacts]
   )
+  // The one active filter's name, shown on the Filter button.
+  const activeLabel =
+    filters.scope === 'mine' ? 'Mine'
+    : filters.scope === 'unassigned' ? 'Unassigned'
+    : filters.scope.startsWith('reserved:')
+      ? `Reserved for ${reservedPeople.find((r) => 'reserved:' + r.email.toLowerCase() === filters.scope)?.name || 'someone'}`
+    : filters.scope !== 'all'
+      ? (byAuthId[filters.scope]?.name || byAuthId[filters.scope]?.email || 'One person')
+    : filters.followUp === 'overdue' ? 'Follow-up overdue'
+    : filters.followUp === 'today' ? 'Follow up today'
+    : filters.followUp === 'upcoming' ? 'Follow-up upcoming'
+    : filters.statuses.length ? statusLabel(filters.statuses[0])
+    : filters.priorities.length ? (priorityOf(filters.priorities[0])?.short || 'Priority')
+    : filters.towns.length ? filters.towns[0]
+    : ''
   const totalCounts = useMemo(() => ({
     mine: contacts.filter((x) => x.assignedTo === currentUserId).length,
     unassigned: contacts.filter((x) => !x.assignedTo && !x.reservedForEmail).length,
@@ -398,10 +428,6 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
     )
   }
 
-  const quickChip = (label, active, onClick) => (
-    <button className={`chip small${active ? ' on' : ''}`} onClick={onClick}>{label}</button>
-  )
-
   return (
     <div>
       <div className="screen-head" style={{ marginBottom: 8 }}>
@@ -454,10 +480,16 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
       )}
 
       <div className="contacts-toolbar">
-        <div className="contacts-searchrow">
+        <div className="filterbar" style={{ marginBottom: 8 }}>
           <input className="input" type="search" value={query}
             onChange={(e) => { setQuery(e.target.value); setShowCount(PAGE) }}
             placeholder="Search business, town, person, phone" aria-label="Search contacts" />
+          <FilterButton
+            activeLabel={activeLabel}
+            onClick={() => setDraft({ ...filters, towns: [...filters.towns], priorities: [...filters.priorities], statuses: [...filters.statuses] })}
+          />
+        </div>
+        <div className="contacts-viewrow">
           <div className="segmented" role="group" aria-label="View">
             <button className={filters.view === 'list' ? 'on' : ''} aria-pressed={filters.view === 'list'}
               onClick={() => setFilter({ view: 'list' })}>List</button>
@@ -465,99 +497,73 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
               onClick={() => setFilter({ view: 'pipeline' })}>Pipeline</button>
           </div>
         </div>
-        <div className="chiprow">
-          {quickChip(`To contact (${counts.statuses.not_contacted || 0})`,
-            filters.statuses.includes('not_contacted'),
-            () => toggleIn('statuses', 'not_contacted'))}
-          {quickChip(`Mine (${counts.scope.mine})`, filters.scope === 'mine',
-            () => setFilter({ scope: filters.scope === 'mine' ? 'all' : 'mine' }))}
-          {quickChip(`Unassigned (${counts.scope.unassigned})`, filters.scope === 'unassigned',
-            () => setFilter({ scope: filters.scope === 'unassigned' ? 'all' : 'unassigned' }))}
-          {(counts.followUp.overdue > 0 || filters.followUp === 'overdue') &&
-            quickChip(`Follow-up overdue (${counts.followUp.overdue})`, filters.followUp === 'overdue',
-              () => setFilter({ followUp: filters.followUp === 'overdue' ? '' : 'overdue' }))}
-          {(counts.followUp.today > 0 || filters.followUp === 'today') &&
-            quickChip(`Follow up today (${counts.followUp.today})`, filters.followUp === 'today',
-              () => setFilter({ followUp: filters.followUp === 'today' ? '' : 'today' }))}
-          {quickChip(`Green (${counts.priorities.should_contact || 0})`,
-            filters.priorities.includes('should_contact'),
-            () => toggleIn('priorities', 'should_contact'))}
-          <button className={`chip small${showFilters ? ' on' : ''}`} aria-expanded={showFilters}
-            onClick={() => setShowFilters((v) => !v)}>
-            Filters{activeCount ? ` (${activeCount} on)` : ''}
-          </button>
-          {activeCount > 0 && (
-            <button className="chip small clear" onClick={clearFilters}>Clear all</button>
-          )}
-        </div>
       </div>
-      {showFilters && (
-          <div className="filter-panel">
-            <div className="filter-label">Who is working it</div>
-            <div className="chiprow wrap">
-              <button className={`chip small${filters.scope === 'all' ? ' on' : ''}`}
-                onClick={() => setFilter({ scope: 'all' })}>Everyone ({counts.scope.all})</button>
-              <button className={`chip small${filters.scope === 'mine' ? ' on' : ''}`}
-                onClick={() => setFilter({ scope: 'mine' })}>Mine ({counts.scope.mine})</button>
-              <button className={`chip small${filters.scope === 'unassigned' ? ' on' : ''}`}
-                onClick={() => setFilter({ scope: 'unassigned' })}>Unassigned ({counts.scope.unassigned})</button>
-              {reservedPeople.map((r) => (
-                <button key={r.email} className={`chip small${filters.scope === 'reserved:' + r.email.toLowerCase() ? ' on' : ''}`}
-                  onClick={() => setFilter({ scope: 'reserved:' + r.email.toLowerCase() })}>
-                  <span className="dot" style={{ background: r.color, marginRight: 6 }} />
-                  Reserved for {r.name} ({counts.scope['reserved:' + r.email.toLowerCase()] || 0})
-                </button>
-              ))}
-              {!isSales && members.filter((m) => m.authId && m.authId !== currentUserId).map((m) => (
-                <button key={m.id} className={`chip small${filters.scope === m.authId ? ' on' : ''}`}
-                  onClick={() => setFilter({ scope: m.authId })}>
-                  <span className="dot" style={{ background: memberColor(m), marginRight: 6 }} />
-                  {m.name || m.email} ({counts.scope[m.authId] || 0})
-                </button>
-              ))}
-            </div>
-            <div className="filter-label">Follow-up</div>
-            <div className="chiprow wrap">
-              {[['overdue', 'Overdue'], ['today', 'Due today'], ['upcoming', 'Upcoming']].map(([v, label]) => (
-                <button key={v} aria-pressed={filters.followUp === v}
-                  className={`chip small${filters.followUp === v ? ' on' : ''}`}
-                  onClick={() => setFilter({ followUp: filters.followUp === v ? '' : v })}>
-                  {label} ({counts.followUp[v]})
-                </button>
-              ))}
-            </div>
-            <div className="filter-label">Status</div>
-            <div className="chiprow wrap">
-              {CONTACT_STATUSES.map((s) => (
-                <button key={s.value} aria-pressed={filters.statuses.includes(s.value)}
-                  className={`chip small${filters.statuses.includes(s.value) ? ' on' : ''}`}
-                  onClick={() => toggleIn('statuses', s.value)}>
-                  {s.label} ({counts.statuses[s.value] || 0})
-                </button>
-              ))}
-            </div>
-            <div className="filter-label">Priority</div>
-            <div className="chiprow wrap">
-              {PRIORITIES.map((p) => (
-                <button key={p.value} aria-pressed={filters.priorities.includes(p.value)}
-                  className={`chip small${filters.priorities.includes(p.value) ? ' on' : ''}`}
-                  onClick={() => toggleIn('priorities', p.value)}>
-                  <span className="dot" style={{ background: p.color, marginRight: 6 }} />
-                  {p.label} ({counts.priorities[p.value] || 0})
-                </button>
-              ))}
-            </div>
-            <div className="filter-label">Town</div>
-            <div className="chiprow wrap">
-              {towns.map((t) => (
-                <button key={t} aria-pressed={filters.towns.includes(t)}
-                  className={`chip small${filters.towns.includes(t) ? ' on' : ''}`}
-                  onClick={() => toggleIn('towns', t)}>
-                  {t} ({counts.towns[t] || 0})
-                </button>
-              ))}
-            </div>
-          </div>
+
+      {draft && (
+        <FilterSheet
+          applyLabel={`Show ${draftCount} ${draftCount === 1 ? 'contact' : 'contacts'}`}
+          onClose={() => setDraft(null)}
+          onClearAll={() => setDraft((d) => ({ ...DEFAULT_FILTERS, view: d.view }))}
+          onApply={() => { setFilters(draft); setShowCount(PAGE); setDraft(null) }}
+        >
+          <FilterGroup label="Who is working it">
+            <FilterOption label="Everyone" count={counts.scope.all}
+              active={draft.scope === 'all' && !draft.followUp && !draft.statuses.length && !draft.priorities.length && !draft.towns.length}
+              onClick={() => pickDraft({ scope: 'all' })} />
+            <FilterOption label="Mine" count={counts.scope.mine}
+              active={draft.scope === 'mine'}
+              onClick={() => pickDraft({ scope: draft.scope === 'mine' ? 'all' : 'mine' })} />
+            <FilterOption label="Unassigned" count={counts.scope.unassigned}
+              active={draft.scope === 'unassigned'}
+              onClick={() => pickDraft({ scope: draft.scope === 'unassigned' ? 'all' : 'unassigned' })} />
+            {reservedPeople.map((r) => (
+              <FilterOption key={r.email} label={`Reserved for ${r.name}`}
+                count={counts.scope['reserved:' + r.email.toLowerCase()] || 0}
+                dot={r.color}
+                active={draft.scope === 'reserved:' + r.email.toLowerCase()}
+                onClick={() => pickDraft({ scope: draft.scope === 'reserved:' + r.email.toLowerCase() ? 'all' : 'reserved:' + r.email.toLowerCase() })} />
+            ))}
+            {!isSales && members.filter((m) => m.authId && m.authId !== currentUserId).map((m) => (
+              <FilterOption key={m.id} label={m.name || m.email}
+                count={counts.scope[m.authId] || 0}
+                dot={memberColor(m)}
+                active={draft.scope === m.authId}
+                onClick={() => pickDraft({ scope: draft.scope === m.authId ? 'all' : m.authId })} />
+            ))}
+          </FilterGroup>
+          <FilterGroup label="Follow-up">
+            {[['overdue', 'Overdue'], ['today', 'Due today'], ['upcoming', 'Upcoming']].map(([v, label]) => (
+              <FilterOption key={v} label={label} count={counts.followUp[v]}
+                active={draft.followUp === v}
+                onClick={() => pickDraft({ followUp: draft.followUp === v ? '' : v })} />
+            ))}
+          </FilterGroup>
+          <FilterGroup label="Status">
+            {CONTACT_STATUSES.map((st) => (
+              <FilterOption key={st.value} label={st.label}
+                count={counts.statuses[st.value] || 0}
+                active={draft.statuses.includes(st.value)}
+                onClick={() => pickDraftIn('statuses', st.value)} />
+            ))}
+          </FilterGroup>
+          <FilterGroup label="Priority">
+            {PRIORITIES.map((pr) => (
+              <FilterOption key={pr.value} label={pr.label}
+                count={counts.priorities[pr.value] || 0}
+                dot={pr.color}
+                active={draft.priorities.includes(pr.value)}
+                onClick={() => pickDraftIn('priorities', pr.value)} />
+            ))}
+          </FilterGroup>
+          <FilterGroup label="Town">
+            {towns.map((t) => (
+              <FilterOption key={t} label={t}
+                count={counts.towns[t] || 0}
+                active={draft.towns.includes(t)}
+                onClick={() => pickDraftIn('towns', t)} />
+            ))}
+          </FilterGroup>
+        </FilterSheet>
       )}
 
       {error && <p className="error">{error}</p>}

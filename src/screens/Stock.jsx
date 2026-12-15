@@ -3,6 +3,17 @@ import { canEditStock } from '../lib/format'
 import { addStock, setStockCount } from '../lib/data'
 import { Field, Notice } from '../components/ui'
 
+// Plain groups so a long stock list stays scannable. Anything new
+// Landon adds lands in Other until it earns its own group.
+const GROUPS = [
+  ['Tumblers', /tumbler(?! gift)/i],
+  ['Coasters', /coaster/i],
+  ['Keychains', /keychain|key chain/i],
+  ['Cards and tags', /card|pet tag/i],
+  ['Other', /./]
+]
+const groupOf = (item) => GROUPS.find(([, re]) => re.test(item || ''))[0]
+
 export default function Stock({ stock, role, refresh }) {
   const editable = canEditStock(role)
   const [busy, setBusy] = useState(false)
@@ -33,13 +44,13 @@ export default function Stock({ stock, role, refresh }) {
 
       {stock.some((s) => s.available < 0) && (
         <Notice warn>
-          Short: {stock.filter((s) => s.available < 0).map((s) => `${s.item} (${s.colour}) by ${Math.abs(s.available)}`).join(', ')}.
+          Short: {stock.filter((s) => s.available < 0).map((s) => `${s.item}${s.colour ? ` (${s.colour})` : ''} by ${Math.abs(s.available)}`).join(', ')}.
           More is promised than is on hand.
         </Notice>
       )}
-      {!stock.some((s) => s.available < 0) && stock.some((s) => s.available <= 5) && (
+      {!stock.some((s) => s.available < 0) && stock.some((s) => s.available >= 1 && s.available <= 5) && (
         <Notice warn>
-          Running low: {stock.filter((s) => s.available <= 5).map((s) => `${s.item} (${s.colour}) — ${s.available} available`).join(', ')}.
+          Running low: {stock.filter((s) => s.available >= 1 && s.available <= 5).map((s) => `${s.item}${s.colour ? ` (${s.colour})` : ''} — ${s.available} available`).join(', ')}.
         </Notice>
       )}
       {!editable && (
@@ -57,7 +68,13 @@ export default function Stock({ stock, role, refresh }) {
             : 'No stock lines yet. Ask Landon to add stock.'}
         </p>
       ) : (
-        stock.map((s) => (
+        GROUPS.map(([group]) => {
+          const rows = stock.filter((s) => groupOf(s.item) === group)
+          if (!rows.length) return null
+          return (
+            <div key={group}>
+              <div className="filter-label" style={{ marginTop: 16 }}>{group}</div>
+              {rows.map((s) => (
           <div className="card" key={s.id}>
             <div className="row-top">
               <span className="name">{s.item}</span>
@@ -138,7 +155,10 @@ export default function Stock({ stock, role, refresh }) {
               </div>
             )}
           </div>
-        ))
+              ))}
+            </div>
+          )
+        })
       )}
 
       {editable && (

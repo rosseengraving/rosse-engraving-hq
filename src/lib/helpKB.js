@@ -36,8 +36,8 @@ export const HELP_ENTRIES = [
     intro: '',
     steps: [
       'On the Orders tab, type a customer, item, or note in the search box.',
-      'Quick filters narrow it down: Open, Overdue, Balance owing, or Not priced. They stack with the status chips.',
-      'Use Sort orders to switch between newest, due soonest, balance owing, or customer A to Z. The app remembers your pick.',
+      'Tap Filter, then choose one: Open, Overdue, Balance owing, Not priced, or a status. Only one filter at a time; picking a new one replaces the old. The Filter button shows the one that is on.',
+      'Sort by is in the same Filter panel: newest, due soonest, balance owing, or customer A to Z. Tap Clear all to reset. The app remembers your pick.',
       'Open an order and scroll to "This customer" to see their other orders, or start a new order for them.'
     ],
     note: 'Sales only ever sees their own orders here.'
@@ -66,12 +66,12 @@ export const HELP_ENTRIES = [
     steps: [
       'Tap the Contacts tab. Green is should contact, yellow is could contact, blue is already contacted, red is do not contact.',
       'Call, Text, and Mark contacted are right on each row. Tap a business to open it for notes and status.',
-      'Filters stack: town, status, priority colour, and who is working it. Tap Filters to set them, Clear all to reset. The app remembers them.',
+      'Tap Filter, then choose one: town, status, priority colour, follow-up, or who is working it. Only one filter at a time; picking a new one replaces the old. The Filter button shows the one that is on, and Clear all resets it. The app remembers your pick.',
       'Pipeline view shows the same contacts as stage columns: Not contacted, Contacted, Replied, Quoted, Customer. Tap Move on a card to change its stage.',
       'After you contact them, tap "Mark contacted". Everyone on the team sees your name and the date on that contact, so nobody calls twice.',
       'Tapped it by mistake? Tap "Undo contacted".',
       'To add a business, tap "+ Add contact". Type the town if it is not listed. Sales contacts you add are assigned to you.',
-      'Need to call back later? Open the contact and set a follow-up date under Follow up. Overdue and due-today follow-ups show as chips at the top and a count on the Contacts tab.',
+      'Need to call back later? Open the contact and set a follow-up date under Follow up. Overdue and due-today follow-ups are under Filter, with a count on the Contacts tab.',
       'A contact marked "Reserved for" someone is held for a person who has not joined the app yet. It becomes theirs when they finish setup.'
     ],
     note: 'Your notes on a contact are private. Only you, Landon, and a co-owner can read them.'
