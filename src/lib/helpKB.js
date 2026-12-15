@@ -284,7 +284,7 @@ export const HELP_ENTRIES = [
       'Android: open the app in Chrome, tap the three dots at the top right, then tap "Install app".',
       'Computer: open the app in Chrome or Edge, click the small computer icon at the right end of the address bar, then click "Install". If you do not see the icon, click the three dots at the top right, then "Install Rosse Engraving HQ".'
     ],
-    note: 'Installing does not change anything about your account. To remove it later, delete the icon like any other app.'
+    note: 'You only install once. Updates load on their own after that — no reinstalling. If an update arrives while you are typing, the app waits until you finish. Installing does not change anything about your account. To remove it later, delete the icon like any other app.'
   },
   {
     id: 'install-iphone',

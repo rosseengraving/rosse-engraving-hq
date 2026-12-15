@@ -10,6 +10,12 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Registration is handled in src/lib/pwaUpdate.js: hourly and
+      // on-foreground update checks, cache-bypassing update fetches,
+      // and a reload that waits until the user stops typing. The
+      // plugin's injected registerSW.js did none of that, so an
+      // installed app left open could sit on an old version.
+      injectRegister: false,
       includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'],
       manifest: {
         name: 'Rosse Engraving HQ',
@@ -29,6 +35,14 @@ export default defineConfig({
         ]
       },
       workbox: {
+        // New version takes over as soon as it is downloaded instead
+        // of waiting for every tab to close. Must be set explicitly:
+        // with injectRegister off the plugin no longer adds these.
+        skipWaiting: true,
+        clientsClaim: true,
+        // Drop precaches from older versions so stale bundles do not
+        // pile up on the phone after each deploy.
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,ttf,webmanifest}'],
         // NEVER precache index.html. A precached index.html can reference
         // a JS bundle hash that no longer exists on GitHub Pages after a
@@ -49,7 +63,15 @@ export default defineConfig({
             // immediately. Falls back to the cached page when offline.
             urlPattern: ({ request }) => request.mode === 'navigate',
             handler: 'NetworkFirst',
-            options: { cacheName: 'pages', networkTimeoutSeconds: 5 }
+            options: {
+              cacheName: 'pages',
+              networkTimeoutSeconds: 5,
+              // GitHub Pages sends Cache-Control: max-age=600, so a
+              // plain fetch can serve a 10-minute-old index.html that
+              // points at a bundle hash deleted by the new deploy.
+              // Revalidate every navigation instead.
+              fetchOptions: { cache: 'no-cache' }
+            }
           },
           {
             // Supabase API calls: network first, fall back to cache when offline.
