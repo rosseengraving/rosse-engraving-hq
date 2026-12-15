@@ -36,9 +36,8 @@ export const PRICE_LIST = [
   {
     group: 'Metal business cards',
     lines: [
-      ['Simple / detailed, per card', '$1.75 / $2.00'],
-      ['100+ cards', '$1.50 / $1.70'],
-      ['200+ cards', 'extra 5% off']
+      ['Per card — every card is custom', '$2.00 flat'],
+      ['Bulk orders', 'Discount applied on the invoice — ask Landon']
     ]
   },
   {
