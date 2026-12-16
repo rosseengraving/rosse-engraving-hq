@@ -97,8 +97,8 @@ export default function Setup({ user, onSignedIn }) {
       setError('Pick a username with 3 to 20 letters, numbers or underscores.')
       return
     }
-    if (!password || password.length < 8) {
-      setError('Pick a password with at least 8 characters.')
+    if (!password || password.length < 12 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+      setError('Pick a password with at least 12 characters, including upper and lower case letters and a number.')
       return
     }
     if (password !== confirm) {
@@ -229,7 +229,7 @@ export default function Setup({ user, onSignedIn }) {
           />
         </Field>
 
-        <Field label="Password" hint="At least 8 characters. Only you will know it — Landon never sees it.">
+        <Field label="Password" hint="At least 12 characters with upper and lower case letters and a number. Only you will know it — Landon never sees it.">
           <input
             className="input"
             type="password"
