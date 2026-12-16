@@ -93,6 +93,9 @@ export function quoteText(quote, businessName = 'Rosse Engraving') {
   if (quote.autoDiscount > 0) out.push(`- ${quote.autoLabel} = -${money(quote.autoDiscount)}`)
   if (quote.extraDiscount > 0) out.push(`- Discount ${quote.extraPct}% = -${money(quote.extraDiscount)}`)
   out.push(`Total: ${money(quote.total)} CAD (${money(quote.perUnit)} per ${quote.product.unit})`)
-  out.push('Payment in full before engraving starts. Proof photo approved before anything is cut.')
+  const bulk = quote.autoPct >= 10 || quote.quantity >= 50
+  out.push(bulk
+    ? '50% deposit before materials are ordered, balance on pickup. Proof photo approved before anything is cut.'
+    : 'Payment in full before engraving starts. Proof photo approved before anything is cut.')
   return out.join('\n')
 }

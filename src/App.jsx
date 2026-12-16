@@ -158,15 +158,15 @@ export default function App() {
     setLoading(true)
     setError('')
     try {
-      const [o, s, m, c, p] = await Promise.all([listOrders(), listStock(), listMembers(), listContacts().catch(() => []), listCommissionPayouts().catch(() => [])])
+      const [o, s, m, c, p] = await Promise.all([listOrders(), listStock(), listMembers(), listContacts().catch(() => null), listCommissionPayouts().catch(() => null)])
       // A slow refresh from a previous sign-in must never repopulate
       // the screen after sign-out or a different user signing in.
       if (gen !== dataGenRef.current) return
       setOrders(o)
       setStock(s)
       setMembers(m)
-      setContacts(c)
-      setPayouts(p)
+      if (c) setContacts(c)
+      if (p) setPayouts(p)
     } catch (e) {
       if (gen === dataGenRef.current) {
         setError(e.message || 'Could not load data. Check your connection and try again.')
@@ -343,12 +343,23 @@ export default function App() {
     // Resume the clock from before a reload/close: if the app sat idle
     // past the limit while away, sign out instead of resuming signed in.
     let stored = 0
-    try { stored = Number(window.localStorage.getItem('hq-last-activity')) || 0 } catch { stored = 0 }
+    let storedUser = null
+    try {
+      stored = Number(window.localStorage.getItem('hq-last-activity')) || 0
+      storedUser = window.localStorage.getItem('hq-last-activity-user')
+    } catch { stored = 0 }
+    // A fresh sign-in (or a different person) starts a fresh clock —
+    // never instant sign-out from a stale timestamp.
+    if (storedUser !== user.id || stored > Date.now()) stored = 0
     if (stored && Date.now() - stored >= IDLE_LIMIT_MS) {
       signOut()
       return
     }
     lastActivityRef.current = stored || Date.now()
+    try {
+      window.localStorage.setItem('hq-last-activity', String(lastActivityRef.current))
+      window.localStorage.setItem('hq-last-activity-user', user.id)
+    } catch { /* ignore */ }
     const events = ['pointerdown', 'keydown', 'touchstart', 'scroll']
     const onActivity = () => markActive()
     events.forEach((e) => window.addEventListener(e, onActivity, { passive: true }))
@@ -589,8 +600,10 @@ export default function App() {
             <button className="btn small" onClick={() => refresh()}>Try again</button>
           </div>
         )}
-        {loading && orders.length === 0 && !error && <SkeletonCards label="Loading orders" />}
-
+        {loading && orders.length === 0 && contacts.length === 0 && !error ? (
+          <SkeletonCards label="Loading orders" />
+        ) : (
+        <>
         {moreScreens.includes(effectiveTab) && (
           <p style={{ margin: '8px 0 0' }}>
             <button className="btn small ghost" onClick={() => setTab('more')} style={{ minHeight: 44 }}>‹ More</button>
@@ -610,6 +623,8 @@ export default function App() {
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('more')} />}
         {effectiveTab === 'settings' && <Settings member={member} user={user} role={role} installed={install.installed} onOpen={setTab} onSignOut={signOut} />}
         </Suspense>
+        </>
+        )}
       </main>
 
       <nav className="bottomnav" aria-label="Main">

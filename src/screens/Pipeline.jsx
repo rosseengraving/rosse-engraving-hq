@@ -770,7 +770,7 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
             </div>
           </form>
         ) : (
-          <button className="btn block" onClick={() => setEditing(true)}>Edit details</button>
+          <button className="btn block" onClick={() => { setEdit((e) => ({ ...e, notes })); setEditing(true) }}>Edit details</button>
         )}
       </div>
 

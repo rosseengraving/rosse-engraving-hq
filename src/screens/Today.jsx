@@ -7,7 +7,7 @@ import { EmptyState } from '../components/ui'
 // one tap from the list it came from, already filtered.
 export default function Today({ orders, contacts, stock, member, role, onOpen }) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Edmonton' })
-  const s = todaySummary({ orders, contacts, stock, today })
+  const s = todaySummary({ orders, contacts, stock, today, role })
   const firstName = (member?.name || '').split(' ')[0]
   const dateLine = new Date().toLocaleDateString('en-CA', {
     timeZone: 'America/Edmonton', weekday: 'long', month: 'long', day: 'numeric'

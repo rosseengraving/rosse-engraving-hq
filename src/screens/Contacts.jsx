@@ -1100,8 +1100,10 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
           )}
           {contact.phone && !dnc && <a className="btn" href={telHref(contact.phone)}>Call</a>}
           {contact.phone && !dnc && <a className="btn" href={smsHref(contact.phone)}>Text</a>}
-          {contact.email && <a className="btn" href={`mailto:${contact.email}`}>Email</a>}
-          <button className="btn primary" onClick={convert}>Convert to order</button>
+          {contact.email && !dnc && canMove(contact, role, currentUserId) && <a className="btn" href={`mailto:${contact.email}`}>Email</a>}
+          {!dnc && canMove(contact, role, currentUserId) && (
+            <button className="btn primary" onClick={convert}>Convert to order</button>
+          )}
         </div>
       </div>
 

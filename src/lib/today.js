@@ -10,7 +10,7 @@ const addDays = (dateStr, days) => {
   return d.toISOString().slice(0, 10)
 }
 
-export function todaySummary({ orders = [], contacts = [], stock = [], today }) {
+export function todaySummary({ orders = [], contacts = [], stock = [], today, role = '' }) {
   const open = orders.filter(isOpen)
   const overdue = open.filter((o) => o.dueDate && o.dueDate < today)
   const dueToday = open.filter((o) => o.dueDate === today)
@@ -50,7 +50,7 @@ export function todaySummary({ orders = [], contacts = [], stock = [], today }) 
     detail: followUps.map((x) => x.business).slice(0, 3).join(', '),
     target: 'contacts', preset: 'followup'
   })
-  if (unpriced.length) attention.push({
+  if (unpriced.length && role !== 'sales') attention.push({
     id: 'unpriced', tone: 'warn', count: unpriced.length,
     label: unpriced.length === 1 ? 'order not priced yet' : 'orders not priced yet',
     detail: unpriced.map((o) => o.customerName).slice(0, 3).join(', '),
