@@ -50,15 +50,25 @@ export function contactsCsv(contacts) {
 }
 
 // Full backup of everything visible to this user, as JSON.
-export function backupJson({ orders = [], contacts = [], stock = [], members = [], payouts = [] }, exportedAt = new Date().toISOString()) {
+export function bookkeepingCsv(entries) {
+  return toCsv(entries, [
+    {label:'Date',value:e=>e.date},{label:'Type',value:e=>e.kind},{label:'Status',value:e=>e.status},
+    {label:'Customer / Vendor',value:e=>e.party},{label:'Description',value:e=>e.description},
+    {label:'Category',value:e=>e.category},{label:'Payment Method',value:e=>e.method},
+    {label:'Amount CAD',value:e=>e.amountCad},{label:'Receipt / Invoice #',value:e=>e.receiptNo},
+    {label:'Notes',value:e=>e.notes},{label:'Source',value:e=>e.source}
+  ])
+}
+
+export function backupJson({ orders = [], contacts = [], stock = [], members = [], payouts = [], bookkeeping = [] }, exportedAt = new Date().toISOString()) {
   return JSON.stringify({
     app: 'Rosse Engraving HQ',
     exportedAt,
     counts: {
       orders: orders.length, contacts: contacts.length,
-      stock: stock.length, members: members.length, payouts: payouts.length
+      stock: stock.length, members: members.length, payouts: payouts.length, bookkeeping: bookkeeping.length
     },
-    orders, contacts, stock, members, payouts
+    orders, contacts, stock, members, payouts, bookkeeping
   }, null, 2)
 }
 

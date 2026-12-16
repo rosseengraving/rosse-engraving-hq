@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { isConfigured, supabase } from './lib/supabase'
-import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listCommissionPayouts, listContacts, listMembers, listOrders, listStock, setPreviewSandbox } from './lib/data'
+import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listBookkeepingEntries, listCommissionPayouts, listContacts, listMembers, listOrders, listStock, setPreviewSandbox } from './lib/data'
 import { roleLabel } from './lib/format'
 import { useInstallPrompt } from './lib/useInstallPrompt'
 import InstallButton from './components/InstallButton'
@@ -21,6 +21,7 @@ const Prices = lazy(() => import('./screens/Prices'))
 const More = lazy(() => import('./screens/More'))
 const Today = lazy(() => import('./screens/Today'))
 const Settings = lazy(() => import('./screens/Settings'))
+const Money = lazy(() => import('./screens/Money'))
 
 // Read a value out of the URL hash (e.g. #access-request=<id> or
 // #access_token=...&type=invite). The hash is used for both the invite
@@ -57,7 +58,7 @@ const SALES_TABS = [
   { id: 'more', label: 'More', icon: '•••' }
 ]
 // Screens reached through More; the More button stays lit on them.
-const MORE_SCREENS = ['review', 'people', 'help', 'install', 'stock', 'settings']
+const MORE_SCREENS = ['review', 'people', 'help', 'install', 'stock', 'settings', 'money']
 const ALL_SCREENS = ['today', 'pipeline', 'contacts', 'stock', 'prices', 'more', ...MORE_SCREENS]
 
 // Inactivity logout: 10 minutes with no activity signs you out, but at
@@ -98,6 +99,8 @@ export default function App() {
   const [orders, setOrders] = useState([])
   const [contacts, setContacts] = useState([])
   const [payouts, setPayouts] = useState([])
+  const [bookkeeping, setBookkeeping] = useState([])
+  const [bookkeepingSetupPending, setBookkeepingSetupPending] = useState(false)
   const [stock, setStock] = useState([])
   const [members, setMembers] = useState([])
   const [loading, setLoading] = useState(false)
@@ -196,6 +199,10 @@ export default function App() {
   const patchContacts = useCallback((updater) => {
     setContacts((prev) => updater(prev))
   }, [])
+  const refreshBookkeeping = useCallback(async () => {
+    try { setBookkeeping(await listBookkeepingEntries()); setBookkeepingSetupPending(false) }
+    catch { setBookkeeping([]); setBookkeepingSetupPending(true) }
+  }, [])
   const refreshPayouts = useCallback(async () => {
     try { setPayouts(await listCommissionPayouts()) } catch { /* keep current */ }
   }, [])
@@ -276,7 +283,7 @@ export default function App() {
       // person's orders while the new session loads.
       if (u && lastUserIdRef.current && u.id !== lastUserIdRef.current) {
         setMember(null); setOrders([]); setStock([]); setMembers([])
-        setContacts([]); setPayouts([]); setPreview(null); previewSeedRef.current = null; setPreviewSandbox(null)
+        setContacts([]); setPayouts([]); setBookkeeping([]); setPreview(null); previewSeedRef.current = null; setPreviewSandbox(null)
       }
       lastUserIdRef.current = u?.id || null
       setUser(u)
@@ -288,6 +295,7 @@ export default function App() {
         setMembers([])
         setContacts([])
         setPayouts([])
+        setBookkeeping([])
         setPreview(null)
         previewSeedRef.current = null
         setPreviewSandbox(null)
@@ -315,6 +323,7 @@ export default function App() {
     setMembers([])
     setContacts([])
     setPayouts([])
+    setBookkeeping([])
     setError('')
     setOrdersPreset('')
     setContactsPreset('')
@@ -497,6 +506,11 @@ export default function App() {
     refresh()
   }
 
+  useEffect(() => {
+    if (role === 'owner' && !previewing) refreshBookkeeping()
+    else setBookkeeping([])
+  }, [role, previewing, refreshBookkeeping])
+
   // The approval email deep-links to a request (#access-request=<id>).
   // When the owner opens it, land under More, then People with that request
   // highlighted.
@@ -591,7 +605,8 @@ export default function App() {
     x.status !== 'customer' && x.status !== 'do_not_call').length
   // A tab the previewed rep does not have (or the removed check
   // screen remembered from an older version) lands on Today.
-  const effectiveTab = tab === 'install' && install.installed ? 'more'
+  const effectiveTab = tab === 'money' && viewRole !== 'owner' ? 'today'
+    : tab === 'install' && install.installed ? 'more'
     : !ALL_SCREENS.includes(tab) ? 'today' : tab
 
   // Invited person, signed in but not on the team yet: finish setting
@@ -731,6 +746,7 @@ export default function App() {
         {effectiveTab === 'people' && <People members={viewMembers} role={viewRole} refresh={refresh} currentEmail={salesPreview ? previewMember.email : user.email} currentUserId={viewUserId} highlightRequestId={previewing ? null : highlightRequestId} previewing={previewing} />}
         {effectiveTab === 'help' && <Help role={viewRole} />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('more')} />}
+        {effectiveTab === 'money' && viewRole === 'owner' && <Money entries={bookkeeping} orders={orders} refresh={refreshBookkeeping} setupPending={bookkeepingSetupPending} />}
         {effectiveTab === 'settings' && <Settings member={viewMember} user={user} role={viewRole} installed={install.installed} onOpen={setTab} onSignOut={signOut} canPreview={role === 'owner'} salesMembers={salesMembers} onPreview={startPreview} previewing={previewing} previewRole={previewing ? preview.role : null} onExitPreview={exitPreview} />}
         </Suspense>
         </>

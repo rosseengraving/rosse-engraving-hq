@@ -10,6 +10,7 @@ export default function More({ role, installed, onOpen, canPreview = false, sale
       desc: 'How many blanks are on hand and how many are free.'
     }
   ]
+  if (role === 'owner') items.push({id:'money',label:'Money',desc:'Bookkeeping, income, expenses, and email drafts to approve. Owner only.'})
   if (role === 'sales') {
     items.push({
       id: 'prices',

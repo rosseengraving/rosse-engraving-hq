@@ -15,6 +15,7 @@
 //   note     - optional short extra line (a limit, a warning, a who-can-do-it)
 
 export const HELP_ENTRIES = [
+  { id:'money-bookkeeping', question:'How does Money and bookkeeping work?', keywords:['money','bookkeeping','income','expenses','refunds','receipts','email drafts','approve entry'], intro:'Owner only. Sales and co-owner do not see Money.', steps:['Tap More, then Money.','Pick a month to see income, expenses after refunds, net, categories, and entries.','Email receipts and quote requests arrive under Needs your approval. Check the exact entry, edit if needed, then Approve. Nothing counts before approval.','Use + Add entry for cash or anything email missed. Download CSV exports the entries shown.'], note:'Bank Transfer means e-Transfer, Credit Card means Card, and Check means Cheque, matching the old sheet.' },
   {
     id: 'today-screen',
     question: 'What is the Today screen?',
@@ -571,11 +572,13 @@ export const HELP_ENTRIES = [
 // view (Dec 15): Sales help never offers invites, people management,
 // stock counts, deleting, or the view switcher.
 const MANAGER_ONLY_HELP = new Set([
-  'view-as-sales', 'add-person', 'remove-person',
+  'view-as-sales', 'add-person', 'remove-person', 'money-bookkeeping',
   'set-stock-count', 'add-stock-item', 'delete-order'
 ])
-export const helpEntriesForRole = (role) =>
-  role === 'sales' ? HELP_ENTRIES.filter((e) => !MANAGER_ONLY_HELP.has(e.id)) : HELP_ENTRIES
+export const helpEntriesForRole = (role) => HELP_ENTRIES.filter((e) =>
+  (role === 'owner' || !MANAGER_ONLY_HELP.has(e.id)) &&
+  (role === 'owner' || e.id !== 'money-bookkeeping') &&
+  (role !== 'sales' || !MANAGER_ONLY_HELP.has(e.id)))
 
 // The questions shown as quick-tap chips on the Help screen.
 export const HELP_SUGGESTIONS = [

@@ -77,6 +77,7 @@ export function setPreviewSandbox(snapshot) {
         stock: structuredClone(snapshot.stock || []),
         members: structuredClone(snapshot.members || []),
         payouts: structuredClone(snapshot.payouts || []),
+        bookkeeping: [], // owner-only; never seeded into preview
         accessRequests: null, // loaded lazily on first People visit
         actorAuthId: snapshot.actorAuthId || null,
         actorName: snapshot.actorName || null,
@@ -972,3 +973,23 @@ export async function deleteCommissionPayout(id) {
   const { error } = await supabase.from('commission_payouts').delete().eq('id', id)
   if (error) throw error
 }
+
+// ---------- owner-only bookkeeping ----------
+const mapBookkeeping=(row)=>({id:row.id,kind:row.kind,status:row.status,date:row.entry_date,party:row.party||'',description:row.description||'',category:row.category||'',method:row.payment_method||'',amountCad:row.amount_cad===null?null:Number(row.amount_cad),receiptNo:row.receipt_no||'',notes:row.notes||'',source:row.source||'manual',sourceRef:row.source_ref||null,orderId:row.order_id||null,paymentId:row.payment_id||null,createdAt:row.created_at,updatedAt:row.updated_at})
+export async function listBookkeepingEntries(){
+  if(previewSandbox) return []
+  const data=await fetchAll(()=>supabase.from('bookkeeping_entries').select('*').order('entry_date',{ascending:false}).order('id',{ascending:false}))
+  return data.map(mapBookkeeping)
+}
+const bookkeepingPatch=(f)=>{const p={};const map={kind:'kind',status:'status',date:'entry_date',party:'party',description:'description',category:'category',method:'payment_method',amountCad:'amount_cad',receiptNo:'receipt_no',notes:'notes',source:'source',sourceRef:'source_ref',orderId:'order_id',paymentId:'payment_id'}
+ for(const [k,col] of Object.entries(map)) if(f[k]!==undefined)p[col]=f[k]===''? (['amount_cad','order_id','payment_id','source_ref'].includes(col)?null:'') : f[k]
+ p.updated_at=new Date().toISOString();return p}
+export async function addBookkeepingEntry(fields){
+  if(previewSandbox) throw new Error('Bookkeeping is owner only and is not shown in preview.')
+  const {data,error}=await supabase.from('bookkeeping_entries').insert(bookkeepingPatch(fields)).select().single();if(error)throw error;return mapBookkeeping(data)}
+export async function updateBookkeepingEntry(id,fields){
+  if(previewSandbox) throw new Error('Bookkeeping is owner only and is not shown in preview.')
+  const {data,error}=await supabase.from('bookkeeping_entries').update(bookkeepingPatch(fields)).eq('id',id).select().single();if(error)throw error;return mapBookkeeping(data)}
+export async function deleteBookkeepingEntry(id){
+  if(previewSandbox) throw new Error('Bookkeeping is owner only and is not shown in preview.')
+  const {error}=await supabase.from('bookkeeping_entries').delete().eq('id',id);if(error)throw error}
