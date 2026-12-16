@@ -125,7 +125,7 @@ function loadFilters() {
 const PAGE = 40
 const GROW = 60
 
-export default function Contacts({ contacts, members = [], role, currentUserId, refreshContacts, patchContacts, goOrders, preset = '', clearPreset }) {
+export default function Contacts({ contacts, members = [], role, currentUserId, refreshContacts, patchContacts, goOrders, preset = '', clearPreset, readOnly = false }) {
   const [filters, setFilters] = useState(loadFilters)
   // Filter sheet draft: choices only land on Apply; closing changes nothing.
   const [draft, setDraft] = useState(null)
@@ -324,6 +324,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
   // background, put the old values back if the save fails. No full
   // refetch, so the list never jumps under your thumb.
   const act = useCallback(async (contact, fields, serverFn) => {
+    if (readOnly) return
     const snapshot = {}
     for (const k of Object.keys(fields)) snapshot[k] = contact[k]
     setError('')
@@ -339,7 +340,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
     } finally {
       setBusy(contact.id, false)
     }
-  }, [patchOne, setBusy, refreshContacts])
+  }, [patchOne, setBusy, refreshContacts, readOnly])
 
   const claimFields = useCallback((x) =>
     isSales && !x.assignedTo
@@ -448,6 +449,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
         onBack={closeDetail}
         goOrders={goOrders}
         onMoveStage={onMoveStage}
+        readOnly={readOnly}
       />
     )
   }
@@ -473,7 +475,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
         </p>
       </div>
 
-      {showForm && (
+      {showForm && !readOnly && (
         <AddContactForm
           busy={formBusy}
           contacts={contacts}
@@ -619,6 +621,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
           onOpen={openDetail}
           onMoveRequest={setMoveTarget}
           onMoveStage={onMoveStage}
+          readOnly={readOnly}
         />
       ) : (
         <>
@@ -635,6 +638,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
               onToggle={toggleSelected}
               onMark={onMark}
               onUndo={onUndo}
+              readOnly={readOnly}
             />
           ))}
           {filtered.length > showCount && (
@@ -688,7 +692,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
         />
       )}
 
-      {!showForm && !selectMode && (
+      {!showForm && !selectMode && !readOnly && (
         <button className="fab" onClick={() => { setShowForm(true); window.scrollTo({ top: 0 }) }} aria-label="Add contact">
           + Add contact
         </button>
@@ -697,7 +701,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
   )
 }
 
-const ContactRow = memo(function ContactRow({ contact: x, role, currentUserId, busy, selectMode, checked, onOpen, onToggle, onMark, onUndo }) {
+const ContactRow = memo(function ContactRow({ contact: x, role, currentUserId, busy, selectMode, checked, onOpen, onToggle, onMark, onUndo, readOnly = false }) {
   const color = priorityOf(x.priority)?.color || x.assignedColor || '#55555f'
   const dnc = x.status === 'do_not_call'
   return (
@@ -734,12 +738,12 @@ const ContactRow = memo(function ContactRow({ contact: x, role, currentUserId, b
           {x.phone && <a className="btn small" href={telHref(x.phone)} aria-label={`Call ${x.business}`}>Call</a>}
           {x.phone && <a className="btn small" href={smsHref(x.phone)} aria-label={`Text ${x.business}`}>Text</a>}
           {!x.phone && x.email && <a className="btn small" href={`mailto:${x.email}`}>Email</a>}
-          {canMark(x, role, currentUserId) && (
+          {!readOnly && canMark(x, role, currentUserId) && (
             <button className="btn small primary" disabled={busy} onClick={() => onMark(x)}>
               Mark contacted
             </button>
           )}
-          {canUndo(x, role, currentUserId) && x.status === 'contacted' && (
+          {!readOnly && canUndo(x, role, currentUserId) && x.status === 'contacted' && (
             <button className="btn ghost small" disabled={busy} onClick={() => onUndo(x)}>
               Undo contacted
             </button>
@@ -750,7 +754,7 @@ const ContactRow = memo(function ContactRow({ contact: x, role, currentUserId, b
   )
 })
 
-function PipelineBoard({ contacts, role, currentUserId, busyIds, onOpen, onMoveRequest, onMoveStage }) {
+function PipelineBoard({ contacts, role, currentUserId, busyIds, onOpen, onMoveRequest, onMoveStage, readOnly = false }) {
   const [dragOver, setDragOver] = useState(null)
   const byStage = useMemo(() => {
     const map = {}
@@ -774,13 +778,14 @@ function PipelineBoard({ contacts, role, currentUserId, busyIds, onOpen, onMoveR
           onOpen={onOpen}
           onMoveRequest={onMoveRequest}
           onMoveStage={onMoveStage}
+          readOnly={readOnly}
         />
       ))}
     </div>
   )
 }
 
-function PipelineColumn({ stage, contacts, allContacts, role, currentUserId, busyIds, dragOver, setDragOver, onOpen, onMoveRequest, onMoveStage }) {
+function PipelineColumn({ stage, contacts, allContacts, role, currentUserId, busyIds, dragOver, setDragOver, onOpen, onMoveRequest, onMoveStage, readOnly = false }) {
   const [showCount, setShowCount] = useState(30)
   const bodyRef = useRef(null)
   const sentinelRef = useRef(null)
@@ -805,7 +810,7 @@ function PipelineColumn({ stage, contacts, allContacts, role, currentUserId, bus
         e.preventDefault(); setDragOver(null)
         const id = Number(e.dataTransfer.getData('text/plain'))
         const dragged = allContacts.find((x) => x.id === id)
-        if (dragged && canMove(dragged, role, currentUserId)) onMoveStage(dragged, stage.value)
+        if (!readOnly && dragged && canMove(dragged, role, currentUserId)) onMoveStage(dragged, stage.value)
       }}
     >
       <header className="pipeline-head">
@@ -823,6 +828,7 @@ function PipelineColumn({ stage, contacts, allContacts, role, currentUserId, bus
             busy={busyIds.has(x.id)}
             onOpen={onOpen}
             onMoveRequest={onMoveRequest}
+            readOnly={readOnly}
           />
         ))}
         {contacts.length > showCount && (
@@ -838,8 +844,8 @@ function PipelineColumn({ stage, contacts, allContacts, role, currentUserId, bus
   )
 }
 
-const PipelineCard = memo(function PipelineCard({ contact: x, role, currentUserId, busy, onOpen, onMoveRequest }) {
-  const movable = canMove(x, role, currentUserId) && !busy
+const PipelineCard = memo(function PipelineCard({ contact: x, role, currentUserId, busy, onOpen, onMoveRequest, readOnly = false }) {
+  const movable = !readOnly && canMove(x, role, currentUserId) && !busy
   return (
     <article
       className="pipeline-card"
@@ -998,7 +1004,7 @@ function AddContactForm({ onSubmit, onCancel, busy, contacts = [], towns = [], m
   )
 }
 
-function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, error, act, patchOne, onMark, onUndo, patchContacts, refreshContacts, setError, onBack, goOrders, onMoveStage }) {
+function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, error, act, patchOne, onMark, onUndo, patchContacts, refreshContacts, setError, onBack, goOrders, onMoveStage, readOnly = false }) {
   const [notes, setNotes] = useState(contact.notes || '')
   const [notesSaved, setNotesSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -1008,6 +1014,7 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
   const dnc = contact.status === 'do_not_call'
 
   const onNotesChange = (value) => {
+    if (readOnly) return
     setNotes(value); setNotesSaved(false)
     clearTimeout(notesTimer.current)
     notesTimer.current = setTimeout(async () => {
@@ -1092,16 +1099,16 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
           <div className="kv"><span className="k">Added by</span><span className="v">{contact.createdName}</span></div>
         )}
         <div className="btnrow" style={{ marginTop: 12 }}>
-          {canMark(contact, role, currentUserId) && (
+          {!readOnly && canMark(contact, role, currentUserId) && (
             <button className="btn primary" disabled={busy} onClick={() => onMark(contact)}>Mark contacted</button>
           )}
-          {canUndo(contact, role, currentUserId) && contact.status === 'contacted' && (
+          {!readOnly && canUndo(contact, role, currentUserId) && contact.status === 'contacted' && (
             <button className="btn ghost" disabled={busy} onClick={() => onUndo(contact)}>Undo contacted</button>
           )}
           {contact.phone && !dnc && <a className="btn" href={telHref(contact.phone)}>Call</a>}
           {contact.phone && !dnc && <a className="btn" href={smsHref(contact.phone)}>Text</a>}
           {contact.email && !dnc && canMove(contact, role, currentUserId) && <a className="btn" href={`mailto:${contact.email}`}>Email</a>}
-          {!dnc && canMove(contact, role, currentUserId) && (
+          {!readOnly && !dnc && canMove(contact, role, currentUserId) && (
             <button className="btn primary" onClick={convert}>Convert to order</button>
           )}
         </div>
@@ -1117,7 +1124,7 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
       <div className="card">
         <div className="chips" style={{ marginBottom: 0 }}>
           {CONTACT_STATUSES.map((s) => (
-            <button key={s.value} className={`chip${contact.status === s.value ? ' on' : ''}`} disabled={busy}
+            <button key={s.value} className={`chip${contact.status === s.value ? ' on' : ''}`} disabled={busy || readOnly}
               onClick={() => {
                 // Route through stage-move logic so the contacted
                 // stamp and claiming stay consistent. Emailed/called
@@ -1146,7 +1153,7 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
           contact.assignedTo === currentUserId ? (
             <p style={{ margin: 0 }}>This one is yours.</p>
           ) : (
-            <button className="btn primary block" disabled={busy}
+            <button className="btn primary block" disabled={busy || readOnly}
               onClick={() => act(contact,
                 { assignedTo: currentUserId, canEdit: true,
                   assignedName: byAuthId[currentUserId]?.name || null,
@@ -1185,7 +1192,7 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
         </p>
         <div className="btnrow" style={{ flexWrap: 'wrap' }}>
           {[['Tomorrow', 1], ['In 3 days', 3], ['Next week', 7]].map(([label, days]) => (
-            <button key={label} className="btn small" disabled={busy}
+            <button key={label} className="btn small" disabled={busy || readOnly}
               onClick={() => {
                 const d = new Date(todayEdmonton() + 'T12:00:00')
                 d.setDate(d.getDate() + days)
@@ -1197,7 +1204,7 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
             </button>
           ))}
           <input className="input" type="date" aria-label="Pick a follow-up date"
-            value={contact.nextTouchDate || ''} disabled={busy}
+            value={contact.nextTouchDate || ''} disabled={busy || readOnly}
             style={{ maxWidth: 190 }}
             onChange={(e) => {
               const value = e.target.value || null
@@ -1205,7 +1212,7 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
                 () => updateContact(contact.id, { nextTouchDate: value }))
             }} />
           {contact.nextTouchDate && (
-            <button className="btn ghost small" disabled={busy}
+            <button className="btn ghost small" disabled={busy || readOnly}
               onClick={() => act(contact, { nextTouchDate: null },
                 () => updateContact(contact.id, { nextTouchDate: null }))}>
               Clear
@@ -1216,8 +1223,8 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
 
       <h3 className="section-title">Notes</h3>
       <div className="card">
-        <Field label="Notes" hint={notesSaved ? 'Saved.' : 'Saves as you type.'}>
-          <textarea className="input" value={notes} onChange={(e) => onNotesChange(e.target.value)}
+        <Field label="Notes" hint={readOnly ? 'Preview — read-only.' : notesSaved ? 'Saved.' : 'Saves as you type.'}>
+          <textarea className="input" readOnly={readOnly} value={notes} onChange={(e) => onNotesChange(e.target.value)}
             aria-label="Contact notes" placeholder="What was said, what they want, when to follow up" />
         </Field>
       </div>

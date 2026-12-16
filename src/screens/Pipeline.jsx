@@ -23,7 +23,7 @@ const dueFlag = (o) => {
   return null
 }
 
-export default function Pipeline({ orders, stock, members = [], role, refresh, preset = '', clearPreset }) {
+export default function Pipeline({ orders, stock, members = [], role, refresh, preset = '', clearPreset, readOnly = false }) {
   // Only one filter at a time (Landon, Dec 15, 2026): a remembered
   // quick filter and status from before that rule collapse to the
   // quick filter. Sort is ordering, not a filter, so it stays put.
@@ -45,7 +45,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
   // form open. One filter at a time, same as the Filter panel.
   useEffect(() => {
     if (!preset) return
-    if (preset === 'add') setShowForm(true)
+    if (preset === 'add') { if (!readOnly) setShowForm(true) }
     else if (preset.startsWith('status:')) {
       setFilter(preset.slice(7))
       setQuick('all')
@@ -56,7 +56,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
       setQuery('')
     }
     if (clearPreset) clearPreset()
-  }, [preset, clearPreset])
+  }, [preset, clearPreset, readOnly])
   // Filter sheet draft: choices only land on Apply; closing changes nothing.
   const [draft, setDraft] = useState(null)
   const [query, setQuery] = useState('')
@@ -136,6 +136,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
         role={role}
         history={customerHistory(orders, selected)}
         onOpenOrder={(id) => setSelectedId(id)}
+        readOnly={readOnly}
         onNewForCustomer={() => {
           try {
             window.localStorage.setItem(ORDER_DRAFT_KEY, JSON.stringify({
@@ -162,7 +163,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
         <p>{orders.length} orders · {orders.filter((o) => o.status === 'in_production').length} in production</p>
       </div>
 
-      {showForm && (
+      {showForm && !readOnly && (
         <AddOrderForm
           busy={busy}
           isSales={role === 'sales'}
@@ -254,8 +255,8 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
           <EmptyState
             title="No orders yet"
             text="Orders you add show up here with their status, due date, and balance."
-            actionLabel="+ Add the first order"
-            onAction={openForm}
+            actionLabel={readOnly ? undefined : '+ Add the first order'}
+            onAction={readOnly ? undefined : openForm}
           />
         ) : (
           <EmptyState
@@ -298,7 +299,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
         })
       )}
 
-      {!showForm && (
+      {!showForm && !readOnly && (
         <button className="fab" onClick={openForm} aria-label="Add order">+ Add order</button>
       )}
     </div>
@@ -415,7 +416,7 @@ function AddOrderForm({ onSubmit, onCancel, busy, isSales, stock }) {
   )
 }
 
-function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCustomer, onBack, refresh }) {
+function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCustomer, onBack, refresh, readOnly = false }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
@@ -444,6 +445,7 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
   const [notesSaved, setNotesSaved] = useState(false)
   const notesTimer = useRef(null)
   const onNotesChange = (value) => {
+    if (readOnly) return
     setNotes(value)
     setNotesSaved(false)
     clearTimeout(notesTimer.current)
@@ -459,6 +461,7 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
   }
 
   const run = async (fn) => {
+    if (readOnly) return
     setBusy(true)
     setError('')
     try {
@@ -560,9 +563,10 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
           </div>
         )}
         <div className="mt">
-          <Field label="Notes" hint={notesSaved ? 'Saved.' : 'Saves as you type.'}>
+          <Field label="Notes" hint={readOnly ? 'Preview — read-only.' : notesSaved ? 'Saved.' : 'Saves as you type.'}>
             <textarea
               className="input"
+              readOnly={readOnly}
               value={notes}
               onChange={(e) => onNotesChange(e.target.value)}
               placeholder="Anything Landon needs to know"
@@ -579,7 +583,7 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
             <button
               key={s.value}
               className={`chip${order.status === s.value ? ' on' : ''}`}
-              disabled={busy}
+              disabled={busy || readOnly}
               onClick={() => changeStatus(s.value)}
             >
               {s.label}
@@ -602,7 +606,7 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
       )}
 
       <div className="btnrow" style={{ marginBottom: 12 }}>
-        <button className="btn" disabled={busy} onClick={duplicate}>Duplicate order</button>
+        {!readOnly && <button className="btn" disabled={busy} onClick={duplicate}>Duplicate order</button>}
         <button className="btn" disabled={busy} onClick={shareSummary}>Share summary</button>
       </div>
 
@@ -625,15 +629,19 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
             </button>
           ))
         )}
-        <button className="btn block" disabled={busy} onClick={() => onNewForCustomer && onNewForCustomer()}>
-          + New order for {order.customerName}
-        </button>
+        {!readOnly && (
+          <button className="btn block" disabled={busy} onClick={() => onNewForCustomer && onNewForCustomer()}>
+            + New order for {order.customerName}
+          </button>
+        )}
       </div>
 
-      <h3 className="section-title">Record a payment</h3>
+      <h3 className="section-title">{readOnly ? 'Payments' : 'Record a payment'}</h3>
       <div className="card">
         {order.balanceCad !== null && order.balanceCad <= 0 ? (
           <p style={{ margin: 0 }}>Paid in full — nothing owing on this order.</p>
+        ) : readOnly ? (
+          <p style={{ margin: 0 }}>Preview — payments cannot be recorded here.</p>
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); recordPayment() }}>
             <Field label="Amount (CAD)">
@@ -682,16 +690,17 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
             <input
               type="checkbox"
               checked={s.done}
-              disabled={busy || isSales}
+              disabled={busy || isSales || readOnly}
               onChange={() => run(() => toggleStep(s.id, !s.done))}
               aria-label={s.label}
             />
             <span className={`label${s.done ? ' done' : ''}`}>{s.label}</span>
-            {!isSales && (
+            {!isSales && !readOnly && (
               <button className="x" disabled={busy} onClick={() => run(() => deleteStep(s.id))} aria-label={`Remove ${s.label}`}>×</button>
             )}
           </div>
         ))}
+        {!readOnly && (
         <form
           className="mt"
           onSubmit={(e) => {
@@ -713,8 +722,10 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
             <button className="btn" type="submit" disabled={busy || !newStep.trim()}>Add</button>
           </div>
         </form>
+        )}
       </div>
 
+      {!readOnly && (<>
       <h3 className="section-title">Edit order</h3>
       <div className="card">
         {editing ? (
@@ -774,7 +785,8 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
         )}
       </div>
 
-      {canDeleteOrders(role) && (
+      </>)}
+      {canDeleteOrders(role) && !readOnly && (
         <div className="card">
           {confirmDelete ? (
             <>

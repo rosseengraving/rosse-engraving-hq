@@ -5,7 +5,7 @@ import { EmptyState } from '../components/ui'
 // Home screen, the way Jobber and Square open: what needs doing
 // today first, then the numbers, then quick actions. Everything is
 // one tap from the list it came from, already filtered.
-export default function Today({ orders, contacts, stock, member, role, onOpen }) {
+export default function Today({ orders, contacts, stock, member, role, onOpen, readOnly = false }) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Edmonton' })
   const s = todaySummary({ orders, contacts, stock, today, role })
   const firstName = (member?.name || '').split(' ')[0]
@@ -69,7 +69,9 @@ export default function Today({ orders, contacts, stock, member, role, onOpen })
 
       <h2 className="today-h">Quick actions</h2>
       <div className="quick-grid">
-        <button type="button" className="btn primary" onClick={() => onOpen('pipeline', 'add')}>+ Add order</button>
+        {!readOnly && (
+          <button type="button" className="btn primary" onClick={() => onOpen('pipeline', 'add')}>+ Add order</button>
+        )}
         <button type="button" className="btn" onClick={() => onOpen('prices')}>Quote a job</button>
         <button type="button" className="btn" onClick={() => onOpen('contacts', 'calllist')}>Call list</button>
         <button type="button" className="btn" onClick={() => onOpen('stock')}>Check stock</button>

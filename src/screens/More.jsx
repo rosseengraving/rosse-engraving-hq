@@ -1,7 +1,7 @@
 // Everything that is not a daily destination lives here, so the
 // bottom bar stays at five clear buttons: Today, Orders, Contacts,
 // Prices, More (Sales: Today, Orders, Contacts, More). Nothing is removed — these screens are one tap in.
-export default function More({ role, installed, onOpen }) {
+export default function More({ role, installed, onOpen, canPreview = false, salesMembers = [], onPreview }) {
   const canManage = role === 'owner' || role === 'co_owner'
   const items = [
     {
@@ -18,11 +18,6 @@ export default function More({ role, installed, onOpen }) {
     })
   }
   items.push(
-    {
-      id: 'check',
-      label: 'Can we do it?',
-      desc: 'Check stock and the orders ahead before saying yes to a customer.'
-    },
     {
       id: 'review',
       label: 'Review',
@@ -62,6 +57,24 @@ export default function More({ role, installed, onOpen }) {
         <p>The rest of the app, in one place.</p>
       </div>
       <div className="more-list">
+        {canPreview && (
+          <button type="button" className="more-row" onClick={() => onPreview && onPreview({ role: 'co_owner' })}>
+            <span className="more-row-text">
+              <span className="more-row-label">View as Co-owner</span>
+              <span className="more-row-desc">See the app as a co-owner sees it. Read-only.</span>
+            </span>
+            <span className="more-row-arrow" aria-hidden="true">›</span>
+          </button>
+        )}
+        {canPreview && salesMembers.map((m) => (
+          <button key={`preview-${m.id}`} type="button" className="more-row" onClick={() => onPreview && onPreview({ role: 'sales', memberId: m.id })}>
+            <span className="more-row-text">
+              <span className="more-row-label">View as Sales</span>
+              <span className="more-row-desc">See the app exactly as {m.name || m.email} sees it. Read-only.</span>
+            </span>
+            <span className="more-row-arrow" aria-hidden="true">›</span>
+          </button>
+        ))}
         {items.map((item) => (
           <button key={item.id} type="button" className="more-row" onClick={() => onOpen(item.id)}>
             <span className="more-row-text">

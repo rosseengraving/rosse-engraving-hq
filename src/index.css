@@ -666,6 +666,15 @@ button, a.btn { touch-action: manipulation; -webkit-tap-highlight-color: transpa
 .skeleton-line.wide { width: 85%; height: 18px; }
 .skeleton-line.narrow { width: 40%; margin-bottom: 0; }
 @keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.preview-bar {
+  margin: 8px 0 0; padding: 10px 12px; border-radius: 12px;
+  background: rgba(96, 165, 250, 0.16); color: var(--text);
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  font-size: 14px; font-weight: 600;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.preview-bar .btn { flex: none; min-height: 44px; }
+.preview-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .offline-bar {
   margin: 8px 0 0; padding: 10px 14px; border-radius: 12px;
   background: rgba(251, 191, 36, 0.14); color: var(--warn);

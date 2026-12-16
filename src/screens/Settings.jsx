@@ -3,7 +3,7 @@ import { BUSINESS, APP_VERSION } from '../lib/config'
 
 // Profile and settings in one place, grouped the way regular apps
 // do it: account, app, help, sign out at the bottom.
-export default function Settings({ member, user, role, installed, onOpen, onSignOut }) {
+export default function Settings({ member, user, role, installed, onOpen, onSignOut, canPreview = false, salesMembers = [], onPreview, previewing = false, previewRole = null, onExitPreview }) {
   const rows = [
     {
       id: 'people', label: role === 'owner' ? 'Team and invites' : 'Team',
@@ -43,6 +43,53 @@ export default function Settings({ member, user, role, installed, onOpen, onSign
         </p>
       </div>
 
+      {canPreview && (
+        <>
+          <h3 className="section-title">View as</h3>
+          <div className="more-list">
+            <button type="button" className="more-row" disabled={!previewing}
+              onClick={() => previewing && onExitPreview && onExitPreview()}>
+              <span className="more-row-text">
+                <span className="more-row-label">Owner{!previewing ? ' (current)' : ''}</span>
+                <span className="more-row-desc">Your full view. Everything, including managing people.</span>
+              </span>
+              <span className="more-row-arrow" aria-hidden="true">›</span>
+            </button>
+            <button type="button" className="more-row" disabled={previewRole === 'co_owner'}
+              onClick={() => onPreview && onPreview({ role: 'co_owner' })}>
+              <span className="more-row-text">
+                <span className="more-row-label">Co-owner{previewRole === 'co_owner' ? ' (current)' : ''}</span>
+                <span className="more-row-desc">
+                  Everything except managing people and marking commission paid.
+                  Read-only preview; nothing can be changed.
+                </span>
+              </span>
+              <span className="more-row-arrow" aria-hidden="true">›</span>
+            </button>
+            {salesMembers.map((m) => (
+              <button key={m.id} type="button" className="more-row"
+                disabled={previewRole === 'sales' && member?.id === m.id}
+                onClick={() => onPreview && onPreview({ role: 'sales', memberId: m.id })}>
+                <span className="more-row-text">
+                  <span className="more-row-label">
+                    Sales — {m.name || m.email}
+                    {previewRole === 'sales' && member?.id === m.id ? ' (current)' : ''}
+                  </span>
+                  <span className="more-row-desc">
+                    Their orders, contacts, and menus, exactly as they see them.
+                    Read-only preview; nothing can be changed.
+                  </span>
+                </span>
+                <span className="more-row-arrow" aria-hidden="true">›</span>
+              </button>
+            ))}
+            {salesMembers.length === 0 && (
+              <p className="row-sub">No Sales members yet. Invite one under People, then preview their view here.</p>
+            )}
+          </div>
+        </>
+      )}
+
       <div className="more-list">
         {rows.map((item) => (
           <button key={item.id} type="button" className="more-row" onClick={() => onOpen(item.id)}>
@@ -65,9 +112,15 @@ export default function Settings({ member, user, role, installed, onOpen, onSign
         </p>
       </div>
 
-      <button type="button" className="btn danger block" onClick={onSignOut}>
-        Sign out
-      </button>
+      {previewing ? (
+        <button type="button" className="btn primary block" onClick={onExitPreview}>
+          Exit preview
+        </button>
+      ) : (
+        <button type="button" className="btn danger block" onClick={onSignOut}>
+          Sign out
+        </button>
+      )}
     </div>
   )
 }

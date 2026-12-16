@@ -14,7 +14,6 @@ const Help = lazy(() => import('./screens/Help'))
 const Install = lazy(() => import('./screens/Install'))
 const Pipeline = lazy(() => import('./screens/Pipeline'))
 const Stock = lazy(() => import('./screens/Stock'))
-const Turnaround = lazy(() => import('./screens/Turnaround'))
 const Review = lazy(() => import('./screens/Review'))
 const People = lazy(() => import('./screens/People'))
 const Contacts = lazy(() => import('./screens/Contacts'))
@@ -36,9 +35,9 @@ const hashParam = (name) => {
 
 // Bottom bar: five clear destinations for the owner, four for Sales
 // (Landon, Dec 14: "a lot of bs on the bottom... simplify it" and
-// "make sure the sales is super simple"). Everything else — Can we
-// do it, Review, People, Help, Install, and Stock for Sales — lives
-// one tap in under More. Nothing is removed.
+// "make sure the sales is super simple"). Everything else — Review,
+// People, Help, Install, and Stock for Sales — lives one tap in
+// under More.
 // Today is the home screen (Dec 15 finishing batch): what needs
 // attention first, like Jobber/Square open. Bottom bar counts stay
 // Landon's Dec 14 rule — five owner, four Sales. Stock and, for
@@ -58,7 +57,7 @@ const SALES_TABS = [
   { id: 'more', label: 'More', icon: '•••' }
 ]
 // Screens reached through More; the More button stays lit on them.
-const MORE_SCREENS = ['check', 'review', 'people', 'help', 'install', 'stock', 'settings']
+const MORE_SCREENS = ['review', 'people', 'help', 'install', 'stock', 'settings']
 const ALL_SCREENS = ['today', 'pipeline', 'contacts', 'stock', 'prices', 'more', ...MORE_SCREENS]
 
 // Inactivity logout: 10 minutes with no activity signs you out, but at
@@ -118,6 +117,11 @@ export default function App() {
   // Tap-through presets from Today: open Orders/Contacts already
   // filtered to the row that was tapped. Cleared once applied.
   const [ordersPreset, setOrdersPreset] = useState('')
+  // View switcher (owner only, Dec 15): preview holds the role being
+  // previewed — { role: 'co_owner' } or { role: 'sales', memberId }.
+  // UI-only — auth and RLS never change, and every write control is
+  // hidden/disabled in preview.
+  const [preview, setPreview] = useState(null)
   const [contactsPreset, setContactsPreset] = useState('')
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine)
   const lastActivityRef = useRef(Date.now())
@@ -266,7 +270,7 @@ export default function App() {
       // person's orders while the new session loads.
       if (u && lastUserIdRef.current && u.id !== lastUserIdRef.current) {
         setMember(null); setOrders([]); setStock([]); setMembers([])
-        setContacts([]); setPayouts([])
+        setContacts([]); setPayouts([]); setPreview(null)
       }
       lastUserIdRef.current = u?.id || null
       setUser(u)
@@ -278,6 +282,7 @@ export default function App() {
         setMembers([])
         setContacts([])
         setPayouts([])
+        setPreview(null)
       } else {
         loadSession()
       }
@@ -305,6 +310,7 @@ export default function App() {
     setError('')
     setOrdersPreset('')
     setContactsPreset('')
+    setPreview(null)
     setNeedsSetup(false)
     setHighlightRequestId(null)
     setIdleLeft(null)
@@ -409,6 +415,46 @@ export default function App() {
   // crashes the app with "Rendered more hooks than during the previous
   // render" (the Dec 10 login black screen).
   const role = member?.role || null
+  // Preview is owner-only. Sales previews a real Sales member (their
+  // exact scoped data); Co-owner previews that role's menus and
+  // permissions over the full shop data, as a co-owner would load it.
+  const salesMembers = members.filter((m) => m.role === 'sales')
+  const coOwnerMember = members.find((m) => m.role === 'co_owner') || null
+  const previewMember = role === 'owner' && preview?.role === 'sales'
+    ? salesMembers.find((m) => m.id === preview.memberId) || null
+    : null
+  const previewing = role === 'owner' && Boolean(preview) &&
+    (preview.role === 'co_owner' || Boolean(previewMember))
+  const viewRole = previewing ? preview.role : role
+  const viewMember = !previewing ? member
+    : preview.role === 'sales' ? previewMember
+    : coOwnerMember || { name: 'Co-owner', email: '', role: 'co_owner', authId: null }
+  const viewUserId = !previewing ? user?.id
+    : preview.role === 'sales' ? previewMember.authId
+    : coOwnerMember?.authId || null
+  // What the previewed role would actually load under RLS. Sales:
+  // their own orders, the shared contact board with private notes
+  // only where Sales may read them (own assigned + unassigned pool),
+  // their own member row and payouts. Co-owner: everything the
+  // owner loads. Stock and prices are shared either way.
+  const salesPreview = previewing && preview.role === 'sales'
+  const viewOrders = salesPreview
+    ? orders.filter((o) => o.createdBy && o.createdBy === previewMember.authId)
+    : orders
+  const viewContacts = salesPreview
+    ? contacts.map((x) => {
+        const canReadPrivate = !x.assignedTo || x.assignedTo === previewMember.authId
+        return canReadPrivate
+          ? { ...x, canEdit: true }
+          : { ...x, notes: null, nextStep: null, nextTouchDate: null, canEdit: false }
+      })
+    : contacts
+  const viewMembers = salesPreview ? [previewMember] : members
+  const viewPayouts = salesPreview
+    ? payouts.filter((x) => x.memberAuthId === previewMember.authId)
+    : payouts
+  const startPreview = (next) => { setPreview(next); setTab('today') }
+  const exitPreview = () => { setPreview(null); setTab('settings') }
 
   // The approval email deep-links to a request (#access-request=<id>).
   // When the owner opens it, land under More, then People with that request
@@ -489,20 +535,23 @@ export default function App() {
     )
   }
 
-  const visibleTabs = role === 'sales' ? SALES_TABS : role ? OWNER_TABS : []
+  const visibleTabs = viewRole === 'sales' ? SALES_TABS : viewRole ? OWNER_TABS : []
   // Prices is a bottom tab for owner/co-owner but lives under More
   // for Sales, so Sales gets the back button and lit More there.
-  const moreScreens = role === 'sales' ? [...MORE_SCREENS, 'prices'] : MORE_SCREENS
-  const overdueCount = orders.filter((o) =>
+  const moreScreens = viewRole === 'sales' ? [...MORE_SCREENS, 'prices'] : MORE_SCREENS
+  const overdueCount = viewOrders.filter((o) =>
     o.dueDate && o.status !== 'picked_up' && o.status !== 'cancelled' &&
     new Date(o.dueDate + 'T23:59:59') < new Date()).length
   // Follow-ups due: nextTouchDate only arrives where RLS allows
   // (assignee + owner/co-owner), so the badge is personal.
   const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Edmonton' })
-  const followUpDueCount = contacts.filter((x) =>
+  const followUpDueCount = viewContacts.filter((x) =>
     x.nextTouchDate && x.nextTouchDate <= todayStr &&
     x.status !== 'customer' && x.status !== 'do_not_call').length
-  const effectiveTab = tab === 'install' && install.installed ? 'more' : tab
+  // A tab the previewed rep does not have (or the removed check
+  // screen remembered from an older version) lands on Today.
+  const effectiveTab = tab === 'install' && install.installed ? 'more'
+    : !ALL_SCREENS.includes(tab) ? 'today' : tab
 
   // Invited person, signed in but not on the team yet: finish setting
   // up their account (username + password) before anything else.
@@ -578,7 +627,7 @@ export default function App() {
         </div>
         <div className="userchip">
           <span>
-            {member?.name || user.email} · {role ? roleLabel(role) : 'Not on team'}
+            {viewMember?.name || user.email} · {viewRole ? roleLabel(viewRole) : 'Not on team'}
           </span>
           <button className="btn small ghost" onClick={signOut} style={{ minHeight: 44 }}>Sign out</button>
         </div>
@@ -593,6 +642,27 @@ export default function App() {
         )}
         {!online && (
           <p className="offline-bar">You are offline. Showing what is already loaded; new changes need a connection.</p>
+        )}
+        {previewing && (
+          <div className="preview-bar" role="status">
+            <span>
+              {preview.role === 'sales'
+                ? <>Previewing as Sales — {previewMember.name || previewMember.email}. This is their view.</>
+                : <>Previewing as Co-owner. Everything except managing people.</>}
+              {' '}Nothing can be changed here.
+            </span>
+            <span className="preview-actions">
+              {preview.role !== 'co_owner' && (
+                <button className="btn small" onClick={() => startPreview({ role: 'co_owner' })}>Co-owner</button>
+              )}
+              {preview.role !== 'sales' && salesMembers.map((m) => (
+                <button key={m.id} className="btn small" onClick={() => startPreview({ role: 'sales', memberId: m.id })}>
+                  Sales{salesMembers.length > 1 ? ` — ${m.name || m.email}` : ''}
+                </button>
+              ))}
+              <button className="btn small primary" onClick={exitPreview}>Exit preview</button>
+            </span>
+          </div>
         )}
         {error && (
           <div className="notice warn" style={{ marginTop: 8 }}>
@@ -610,18 +680,17 @@ export default function App() {
           </p>
         )}
         <Suspense fallback={<SkeletonCards />}>
-        {effectiveTab === 'today' && <Today orders={orders} contacts={contacts} stock={stock} member={member} role={role} onOpen={openScreen} />}
-        {effectiveTab === 'more' && <More role={role} installed={install.installed} onOpen={setTab} />}
-        {effectiveTab === 'pipeline' && <Pipeline orders={orders} stock={stock} members={members} role={role} refresh={refresh} preset={ordersPreset} clearPreset={() => setOrdersPreset('')} />}
-        {effectiveTab === 'stock' && <Stock stock={stock} role={role} refresh={refresh} />}
-        {effectiveTab === 'check' && <Turnaround stock={stock} orders={orders} role={role} />}
-        {effectiveTab === 'prices' && <Prices role={role} />}
-        {effectiveTab === 'review' && <Review orders={orders} members={members} role={role} currentUserId={user.id} payouts={payouts} refreshPayouts={refreshPayouts} contacts={contacts} stock={stock} />}
-        {effectiveTab === 'contacts' && <Contacts contacts={contacts} members={members} role={role} currentUserId={user.id} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} preset={contactsPreset} clearPreset={() => setContactsPreset('')} />}
-        {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} currentUserId={user.id} highlightRequestId={highlightRequestId} />}
+        {effectiveTab === 'today' && <Today orders={viewOrders} contacts={viewContacts} stock={stock} member={viewMember} role={viewRole} onOpen={openScreen} readOnly={previewing} />}
+        {effectiveTab === 'more' && <More role={viewRole} installed={install.installed} onOpen={setTab} canPreview={role === 'owner' && !previewing} salesMembers={salesMembers} onPreview={startPreview} />}
+        {effectiveTab === 'pipeline' && <Pipeline orders={viewOrders} stock={stock} members={viewMembers} role={viewRole} refresh={refresh} preset={ordersPreset} clearPreset={() => setOrdersPreset('')} readOnly={previewing} />}
+        {effectiveTab === 'stock' && <Stock stock={stock} role={viewRole} refresh={refresh} readOnly={previewing} />}
+        {effectiveTab === 'prices' && <Prices role={viewRole} />}
+        {effectiveTab === 'review' && <Review orders={viewOrders} members={viewMembers} role={viewRole} currentUserId={viewUserId} payouts={viewPayouts} refreshPayouts={refreshPayouts} contacts={viewContacts} stock={stock} />}
+        {effectiveTab === 'contacts' && <Contacts contacts={viewContacts} members={viewMembers} role={viewRole} currentUserId={viewUserId} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} preset={contactsPreset} clearPreset={() => setContactsPreset('')} readOnly={previewing} />}
+        {effectiveTab === 'people' && <People members={viewMembers} role={viewRole} refresh={refresh} currentEmail={salesPreview ? previewMember.email : user.email} currentUserId={viewUserId} highlightRequestId={previewing ? null : highlightRequestId} readOnly={previewing} />}
         {effectiveTab === 'help' && <Help />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('more')} />}
-        {effectiveTab === 'settings' && <Settings member={member} user={user} role={role} installed={install.installed} onOpen={setTab} onSignOut={signOut} />}
+        {effectiveTab === 'settings' && <Settings member={viewMember} user={user} role={viewRole} installed={install.installed} onOpen={setTab} onSignOut={signOut} canPreview={role === 'owner'} salesMembers={salesMembers} onPreview={startPreview} previewing={previewing} previewRole={previewing ? preview.role : null} onExitPreview={exitPreview} />}
         </Suspense>
         </>
         )}

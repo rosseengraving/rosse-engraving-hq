@@ -14,8 +14,8 @@ const GROUPS = [
 ]
 const groupOf = (item) => (GROUPS.find(([, re]) => re.test(item || '')) || ['Other'])[0]
 
-export default function Stock({ stock, role, refresh }) {
-  const editable = canEditStock(role)
+export default function Stock({ stock, role, refresh, readOnly = false }) {
+  const editable = canEditStock(role) && !readOnly
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)

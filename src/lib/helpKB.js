@@ -41,6 +41,22 @@ export const HELP_ENTRIES = [
     note: 'Updates load on their own when you open the app. There is nothing to reinstall.'
   },
   {
+    id: 'view-as-sales',
+    question: 'How do I see what Co-owner or Sales sees?',
+    keywords: [
+      'view as sales', 'see what sales sees', 'preview sales', 'sales view',
+      'what does wade see', 'check sales screen', 'impersonate'
+    ],
+    intro: 'Owner only. Preview shows the app exactly as that role sees it.',
+    steps: [
+      'Tap More at the bottom, then Settings.',
+      'Under "View as", tap Co-owner or Sales for the person you want to check.',
+      'You land on their Today screen, with their orders, contacts, and menus. A banner at the top says you are previewing, and you can switch between Co-owner and Sales right from the banner.',
+      'Tap "Exit preview" in the banner to go back to your own view.'
+    ],
+    note: 'Preview is read-only. Nothing can be added, changed, or deleted while previewing, and the Sales person is not signed in or notified.'
+  },
+  {
     id: 'quote-calculator',
     question: 'How do I quote a job?',
     keywords: ['quote', 'calculator', 'price', 'how much', 'cost', 'discount'],
@@ -204,26 +220,6 @@ export const HELP_ENTRIES = [
       'Type how many you have on hand, then tap "Save stock".'
     ],
     note: 'Only the owner or co-owner can add stock. If you are Sales, ask Landon to add it.'
-  },
-  {
-    id: 'turnaround',
-    question: 'Can we do this job?',
-    keywords: [
-      'can we do', 'can we take', 'can we do this job', 'can we do it',
-      'turnaround', 'take this job', 'take on a job', 'do we have time',
-      'how long will it take', 'say yes', 'new job', 'enough blanks',
-      'can we fit', 'can we fit this in', 'how long', 'when can we do it',
-      'do we have enough', 'check if we can'
-    ],
-    intro: 'Check before you say yes to a customer.',
-    steps: [
-      'Tap More at the bottom, then "Can we do it?".',
-      'Pick which blank the job needs.',
-      'Type how many the customer wants.',
-      'Pick Simple or Detailed.',
-      'Read the answer. YES means you have the blanks and shows how long the engraving will take, counting the jobs already ahead of it. NO means you do not have enough blanks.'
-    ],
-    note: 'This never promises a date. It only says if the blanks are here and how much engraving is ahead of the job.'
   },
   {
     id: 'review',
