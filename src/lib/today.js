@@ -62,7 +62,9 @@ export function todaySummary({ orders = [], contacts = [], stock = [], today, ro
     detail: `$${balanceOwing.toFixed(2)} still to come in`,
     target: 'pipeline', preset: 'owing'
   })
-  if (lowStock.length) attention.push({
+  // Stock alerts are owner/co-owner only (Landon, Dec 15): Sales
+  // should not get low-stock nags on Today.
+  if (lowStock.length && role !== 'sales') attention.push({
     id: 'low-stock', tone: 'plain', count: lowStock.length,
     label: lowStock.length === 1 ? 'stock item running low' : 'stock items running low',
     detail: lowStock.map((s) => `${s.item}${s.colour ? ` (${s.colour})` : ''} — ${s.available} available`).slice(0, 3).join(', '),

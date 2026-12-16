@@ -61,7 +61,7 @@ export default function More({ role, installed, onOpen, canPreview = false, sale
           <button type="button" className="more-row" onClick={() => onPreview && onPreview({ role: 'co_owner' })}>
             <span className="more-row-text">
               <span className="more-row-label">View as Co-owner</span>
-              <span className="more-row-desc">See the app as a co-owner sees it. Read-only.</span>
+              <span className="more-row-desc">See the app as a co-owner sees it. Changes don't save.</span>
             </span>
             <span className="more-row-arrow" aria-hidden="true">›</span>
           </button>
@@ -70,7 +70,7 @@ export default function More({ role, installed, onOpen, canPreview = false, sale
           <button key={`preview-${m.id}`} type="button" className="more-row" onClick={() => onPreview && onPreview({ role: 'sales', memberId: m.id })}>
             <span className="more-row-text">
               <span className="more-row-label">View as Sales</span>
-              <span className="more-row-desc">See the app exactly as {m.name || m.email} sees it. Read-only.</span>
+              <span className="more-row-desc">See the app exactly as {m.name || m.email} sees it. Changes don't save.</span>
             </span>
             <span className="more-row-arrow" aria-hidden="true">›</span>
           </button>

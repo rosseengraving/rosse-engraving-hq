@@ -16,6 +16,9 @@ const groupOf = (item) => (GROUPS.find(([, re]) => re.test(item || '')) || ['Oth
 
 export default function Stock({ stock, role, refresh, readOnly = false }) {
   const editable = canEditStock(role) && !readOnly
+  // Low/short stock alerts are owner/co-owner only (Landon, Dec 15).
+  // Sales still sees the counts, just no alerts or warning colours.
+  const showStockAlerts = role !== 'sales'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -42,13 +45,13 @@ export default function Stock({ stock, role, refresh, readOnly = false }) {
         <p>What is on hand, right now — and what is actually free. Open orders reserve blanks, so Available is what you can still promise.{editable ? ' Tap + or − to adjust after a job or a delivery.' : ''}</p>
       </div>
 
-      {stock.some((s) => s.available < 0) && (
+      {showStockAlerts && stock.some((s) => s.available < 0) && (
         <Notice warn>
           Short: {stock.filter((s) => s.available < 0).map((s) => `${s.item}${s.colour ? ` (${s.colour})` : ''} by ${Math.abs(s.available)}`).join(', ')}.
           More is promised than is on hand.
         </Notice>
       )}
-      {!stock.some((s) => s.available < 0) && stock.some((s) => s.available >= 1 && s.available <= 5) && (
+      {showStockAlerts && !stock.some((s) => s.available < 0) && stock.some((s) => s.available >= 1 && s.available <= 5) && (
         <Notice warn>
           Running low: {stock.filter((s) => s.available >= 1 && s.available <= 5).map((s) => `${s.item}${s.colour ? ` (${s.colour})` : ''} — ${s.available} available`).join(', ')}.
         </Notice>
@@ -90,13 +93,13 @@ export default function Stock({ stock, role, refresh, readOnly = false }) {
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: 13, color: 'var(--muted)' }}>Available</div>
-                <div style={{ fontSize: 26, fontWeight: 700, color: s.available < 0 ? '#ff6b6b' : s.available <= 5 ? 'var(--warn)' : '#fff', lineHeight: 1.1 }}>{s.available}</div>
+                <div style={{ fontSize: 26, fontWeight: 700, color: showStockAlerts && s.available < 0 ? '#ff6b6b' : showStockAlerts && s.available <= 5 ? 'var(--warn)' : '#fff', lineHeight: 1.1 }}>{s.available}</div>
                 {s.reserved > 0 && (
                   <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
                     {s.reserved} reserved by open order{s.reserved === 1 ? '' : 's'}
                   </div>
                 )}
-                {s.available < 0 && (
+                {showStockAlerts && s.available < 0 && (
                   <div style={{ fontSize: 12, color: '#ff6b6b', marginTop: 2 }}>
                     Short by {Math.abs(s.available)} — more promised than on hand
                   </div>

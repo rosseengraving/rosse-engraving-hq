@@ -24,6 +24,12 @@ const dueFlag = (o) => {
 }
 
 export default function Pipeline({ orders, stock, members = [], role, refresh, preset = '', clearPreset, readOnly = false }) {
+  // Unpriced orders are Landon's problem to price, so Sales does not
+  // get a Not priced filter (Landon, Dec 15: his problems, his view).
+  const quickFilters = useMemo(
+    () => (role === 'sales' ? QUICK_FILTERS.filter((f) => f.id !== 'unpriced') : QUICK_FILTERS),
+    [role]
+  )
   // Only one filter at a time (Landon, Dec 15, 2026): a remembered
   // quick filter and status from before that rule collapse to the
   // quick filter. Sort is ordering, not a filter, so it stays put.
@@ -34,7 +40,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
     if (savedQuick !== 'all') return ALL
     try { return window.localStorage.getItem('hq-orders-status') || ALL } catch { return ALL }
   })
-  const [quick, setQuick] = useState(savedQuick)
+  const [quick, setQuick] = useState(role === 'sales' && savedQuick === 'unpriced' ? 'all' : savedQuick)
   const [sort, setSort] = useState(() => {
     try { return window.localStorage.getItem('hq-orders-sort') || 'newest' } catch { return 'newest' }
   })
@@ -50,7 +56,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
       setFilter(preset.slice(7))
       setQuick('all')
       setQuery('')
-    } else if (QUICK_FILTERS.some((f) => f.id === preset)) {
+    } else if (quickFilters.some((f) => f.id === preset)) {
       setQuick(preset)
       setFilter(ALL)
       setQuery('')
@@ -92,9 +98,9 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
 
   const quickCounts = useMemo(() => {
     const c = {}
-    for (const f of QUICK_FILTERS) c[f.id] = orders.filter((o) => quickFilterMatch(o, f.id)).length
+    for (const f of quickFilters) c[f.id] = orders.filter((o) => quickFilterMatch(o, f.id)).length
     return c
-  }, [orders])
+  }, [orders, quickFilters])
 
   const selected = orders.find((o) => o.id === selectedId) || null
   const creatorByAuthId = useMemo(() => membersByAuthId(members), [members])
@@ -109,7 +115,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
   }, [orders])
 
   const activeLabel =
-    quick !== 'all' ? QUICK_FILTERS.find((f) => f.id === quick)?.label || ''
+    quick !== 'all' ? quickFilters.find((f) => f.id === quick)?.label || ''
     : filter !== ALL ? STATUSES.find((x) => x.value === filter)?.label || ''
     : ''
   const draftCount = useMemo(() => {
@@ -214,7 +220,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
           }}
         >
           <FilterGroup label="Show">
-            {QUICK_FILTERS.map((f) => (
+            {quickFilters.map((f) => (
               <FilterOption
                 key={f.id}
                 label={f.label}

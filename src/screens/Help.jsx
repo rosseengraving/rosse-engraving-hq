@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { FALLBACK_ANSWER, HELP_SUGGESTIONS, findHelpAnswer } from '../lib/helpKB'
+import { HELP_SUGGESTIONS, fallbackAnswerForRole, findHelpAnswer } from '../lib/helpKB'
 
 // Chat-style "Ask Knox" help screen.
 // Runs entirely in the app: the local knowledge base answers, no network call.
 // Accepts an optional onBack prop; when provided, a Back button shows at the top.
-export default function Help({ onBack }) {
+export default function Help({ onBack, role = null }) {
   const [messages, setMessages] = useState([
     {
       from: 'knox',
@@ -21,8 +21,8 @@ export default function Help({ onBack }) {
   const ask = (question) => {
     const text = question.trim()
     if (!text) return
-    const result = findHelpAnswer(text)
-    const answer = result.fallback ? FALLBACK_ANSWER : result.entry
+    const result = findHelpAnswer(text, role)
+    const answer = result.fallback ? fallbackAnswerForRole(role) : result.entry
     setMessages((prev) => [
       ...prev,
       { from: 'user', text },

@@ -1,5 +1,6 @@
 import assert from 'node:assert'
 import { todaySummary } from '../src/lib/today.js'
+import { findHelpAnswer, helpEntriesForRole } from '../src/lib/helpKB.js'
 
 const today = '2026-12-15'
 const orders = [
@@ -34,9 +35,24 @@ assert.equal(s.attention[0].preset, 'overdue')
 assert.equal(s.attention[1].preset, 'due-today')
 assert.equal(s.attention[2].target, 'contacts')
 
+// Sales gets no stock alerts (and no unpriced nag); owner/co-owner do.
+const sales = todaySummary({ orders, contacts, stock, today, role: 'sales' })
+assert.ok(!sales.attention.some((a) => a.id === 'low-stock'))
+assert.ok(!sales.attention.some((a) => a.id === 'unpriced'))
+for (const role of ['owner', 'co_owner']) {
+  const s2 = todaySummary({ orders, contacts, stock, today, role })
+  assert.ok(s2.attention.some((a) => a.id === 'low-stock'), `${role} keeps low-stock alert`)
+}
+
 const empty = todaySummary({ orders: [], contacts: [], stock: [], today })
 assert.equal(empty.openCount, 0)
 assert.deepEqual(empty.attention, [])
 assert.equal(empty.attentionCount, 0)
+
+// Help: manager-only topics never offered to Sales.
+assert.ok(!helpEntriesForRole('sales').some((e) => e.id === 'add-person'))
+assert.ok(helpEntriesForRole('owner').some((e) => e.id === 'add-person'))
+assert.notEqual(findHelpAnswer('how do I invite a person', 'sales').entry?.id, 'add-person')
+assert.equal(findHelpAnswer('how do I invite a person', 'owner').entry?.id, 'add-person')
 
 console.log('today.test.mjs: all passed')

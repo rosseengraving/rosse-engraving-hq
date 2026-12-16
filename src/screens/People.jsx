@@ -105,7 +105,7 @@ export default function People({ members, role, refresh, currentEmail, currentUs
         />
       )}
 
-      {!owner && (
+      {role === 'co_owner' && (
         <Notice>
           Only the owner can add or remove people. You are signed in as {roleLabel(role)}.
         </Notice>

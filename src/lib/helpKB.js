@@ -21,12 +21,12 @@ export const HELP_ENTRIES = [
     keywords: ['today', 'home', 'dashboard', 'needs attention', 'overdue', 'follow up due'],
     intro: '',
     steps: [
-      'Today is the home screen. "Needs attention" lists overdue orders, orders due today, follow-ups due, orders not priced, balances owing, and stock running low.',
+      'Today is the home screen. "Needs attention" lists overdue orders, orders due today, follow-ups due, orders not priced, and balances owing. Owner and co-owner also see stock running low.',
       'Tap any row and it opens that list already filtered to just those items.',
       'The boxes under "At a glance" are open orders, in production, due in 3 days, and balance owing. They tap through too.',
       'Quick actions start an order, open the quote calculator, the call list, or stock.'
     ],
-    note: 'Sales only sees their own orders and follow-ups here.'
+    note: 'Sales only sees their own orders and follow-ups here, and does not get stock alerts.'
   },
   {
     id: 'settings-screen',
@@ -567,13 +567,23 @@ export const HELP_ENTRIES = [
   }
 ]
 
+// Owner/co-owner-only topics. Landon's problems stay in Landon's
+// view (Dec 15): Sales help never offers invites, people management,
+// stock counts, deleting, or the view switcher.
+const MANAGER_ONLY_HELP = new Set([
+  'view-as-sales', 'add-person', 'remove-person',
+  'set-stock-count', 'add-stock-item', 'delete-order'
+])
+export const helpEntriesForRole = (role) =>
+  role === 'sales' ? HELP_ENTRIES.filter((e) => !MANAGER_ONLY_HELP.has(e.id)) : HELP_ENTRIES
+
 // The questions shown as quick-tap chips on the Help screen.
 export const HELP_SUGGESTIONS = [
   'How do I add an order?',
   'What are the prices?',
   'How does commission work?',
   'How do I check stock?',
-  'Can we do this job?',
+  'How do I add a contact?',
   "I can't sign in"
 ]
 
@@ -620,13 +630,13 @@ function scoreEntry(entry, text, words) {
 // Find the best answer for a user's question.
 // Returns { entry, score } for a good match, or a fallback answer
 // (entry: null) that lists every topic we can help with.
-export function findHelpAnswer(rawText) {
+export function findHelpAnswer(rawText, role = null) {
   const text = normalize(rawText)
   if (!text) return { entry: null, score: 0, fallback: true }
   const words = new Set(text.split(' '))
   let best = null
   let bestScore = 0
-  for (const entry of HELP_ENTRIES) {
+  for (const entry of helpEntriesForRole(role)) {
     const score = scoreEntry(entry, text, words)
     if (score > bestScore) {
       best = entry
@@ -647,3 +657,7 @@ export const FALLBACK_ANSWER = {
   note: 'Tap a topic to see the steps, or ask Landon.',
   topics: HELP_ENTRIES.map((e) => e.question)
 }
+export const fallbackAnswerForRole = (role) => ({
+  ...FALLBACK_ANSWER,
+  topics: helpEntriesForRole(role).map((e) => e.question)
+})

@@ -345,8 +345,9 @@ export default function Review({ orders, members = [], role = null, currentUserI
       <h3 className="section-title">Backup and downloads</h3>
       <div className="card">
         <p style={{ marginTop: 0 }}>
-          Download a copy of what you can see in the app. Keep the backup file
-          somewhere safe, like your Drive. Sales exports cover only their own orders.
+          {role === 'sales'
+            ? 'Download a copy of your own orders and commission payouts. Keep the file somewhere safe, like your Drive.'
+            : 'Download a copy of what you can see in the app. Keep the backup file somewhere safe, like your Drive.'}
         </p>
         <div className="btnrow" style={{ flexWrap: 'wrap' }}>
           <button className="btn" onClick={() => downloadText(`rosse-orders-${edmontonDate(new Date().toISOString())}.csv`, ordersCsv(orders), 'text/csv')}>
@@ -359,7 +360,7 @@ export default function Review({ orders, members = [], role = null, currentUserI
           )}
           <button className="btn primary" onClick={() => downloadText(
             `rosse-hq-backup-${edmontonDate(new Date().toISOString())}.json`,
-            backupJson({ orders, contacts: (role === 'owner' || role === 'co_owner') ? contacts : [], stock, members, payouts }),
+            backupJson(role === 'sales' ? { orders, payouts } : { orders, contacts, stock, members, payouts }),
             'application/json'
           )}>
             {role === 'sales' ? 'Download my backup file' : 'Full backup file'}

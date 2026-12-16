@@ -6,10 +6,12 @@ import { BUSINESS, APP_VERSION } from '../lib/config'
 export default function Settings({ member, user, role, installed, onOpen, onSignOut, canPreview = false, salesMembers = [], onPreview, previewing = false, previewRole = null, onExitPreview }) {
   const rows = [
     {
-      id: 'people', label: role === 'owner' ? 'Team and invites' : 'Team',
+      id: 'people', label: role === 'owner' ? 'Team and invites' : role === 'sales' ? 'Your details' : 'Team',
       desc: role === 'owner'
         ? 'Who is on the team, invites, and access requests.'
-        : 'Who is on the team and what each role can do.'
+        : role === 'sales'
+          ? 'Your sign-in details and what Sales can do.'
+          : 'Who is on the team and what each role can do.'
     },
     {
       id: 'help', label: 'Help',
