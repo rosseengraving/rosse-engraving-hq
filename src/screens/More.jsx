@@ -1,14 +1,20 @@
 // Everything that is not a daily destination lives here, so the
-// bottom bar stays at five clear buttons: Orders, Contacts, Stock,
-// Prices, More. Nothing is removed — these screens are one tap in.
+// bottom bar stays at five clear buttons: Today, Orders, Contacts,
+// Prices, More (Sales: Today, Orders, Contacts, More). Nothing is removed — these screens are one tap in.
 export default function More({ role, installed, onOpen }) {
   const canManage = role === 'owner' || role === 'co_owner'
-  const items = []
-  if (role === 'sales') {
-    items.push({
+  const items = [
+    {
       id: 'stock',
       label: 'Stock',
       desc: 'How many blanks are on hand and how many are free.'
+    }
+  ]
+  if (role === 'sales') {
+    items.push({
+      id: 'prices',
+      label: 'Prices',
+      desc: 'Price list and the quote calculator.'
     })
   }
   items.push(
@@ -35,6 +41,11 @@ export default function More({ role, installed, onOpen }) {
       id: 'help',
       label: 'Help',
       desc: 'Answers about orders, prices, contacts, and the app.'
+    },
+    {
+      id: 'settings',
+      label: 'Settings',
+      desc: 'Your account, app version, and sign out.'
     }
   )
   if (!installed) {

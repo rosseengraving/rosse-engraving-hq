@@ -20,7 +20,9 @@ export default defineConfig({
       manifest: {
         name: 'Rosse Engraving HQ',
         short_name: 'Rosse HQ',
-        description: 'Orders, stock, turnaround and review for Rosse Engraving.',
+        description: 'Orders, contacts, stock and prices for Rosse Engraving.',
+        lang: 'en-CA',
+        categories: ['business', 'productivity'],
         theme_color: '#050507',
         background_color: '#050507',
         display: 'standalone',

@@ -1,7 +1,7 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { addContact, assignContacts, deleteContact, markContacted, undoContacted, updateContact } from '../lib/data'
 import { memberColor, membersByAuthId } from '../lib/colors'
-import { Field, Notice } from '../components/ui'
+import { EmptyState, Field, Notice } from '../components/ui'
 import { FilterButton, FilterSheet, FilterGroup, FilterOption } from '../components/FilterSheet'
 import { edmontonDate, shortDate } from '../lib/format'
 
@@ -125,7 +125,7 @@ function loadFilters() {
 const PAGE = 40
 const GROW = 60
 
-export default function Contacts({ contacts, members = [], role, currentUserId, refreshContacts, patchContacts, goOrders }) {
+export default function Contacts({ contacts, members = [], role, currentUserId, refreshContacts, patchContacts, goOrders, preset = '', clearPreset }) {
   const [filters, setFilters] = useState(loadFilters)
   // Filter sheet draft: choices only land on Apply; closing changes nothing.
   const [draft, setDraft] = useState(null)
@@ -152,6 +152,22 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
   useEffect(() => {
     try { window.localStorage.setItem(FILTER_KEY, JSON.stringify(filters)) } catch { /* ignore */ }
   }, [filters])
+  // Tap-through from Today: land on follow-ups due. One filter at a
+  // time, so this replaces whatever filter was remembered. The
+  // follow-up filter only holds one state, so due = overdue first;
+  // if none are overdue, today. (Badge count covers both.)
+  useEffect(() => {
+    if (preset !== 'followup') return
+    const today = todayEdmonton()
+    const anyOverdue = contacts.some((x) => x.nextTouchDate && x.nextTouchDate < today &&
+      x.status !== 'customer' && x.status !== 'do_not_call')
+    setFilters((f) => ({
+      ...f, view: 'list', scope: 'all', towns: [], priorities: [], statuses: [],
+      followUp: anyOverdue ? 'overdue' : 'today'
+    }))
+    setQuery('')
+    if (clearPreset) clearPreset()
+  }, [preset, contacts, clearPreset])
 
   const setFilter = useCallback((patch) => {
     setFilters((f) => ({ ...f, ...patch }))
@@ -573,10 +589,19 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
       </p>
 
       {filtered.length === 0 ? (
-        <div className="empty">
-          <p>Nothing matches that search and filters.</p>
-          <button className="btn small" onClick={() => { clearFilters(); setQuery('') }}>Clear search and filters</button>
-        </div>
+        contacts.length === 0 ? (
+          <EmptyState
+            title="No contacts yet"
+            text="Businesses to call show up here, best calls first, with tap-to-call and follow-up dates."
+          />
+        ) : (
+          <EmptyState
+            title="Nothing matches"
+            text="No contacts match that search and filter. Clear them to see the full list."
+            actionLabel="Clear search and filters"
+            onAction={() => { clearFilters(); setQuery('') }}
+          />
+        )
       ) : filters.view === 'pipeline' ? (
         <PipelineBoard
           contacts={filtered}

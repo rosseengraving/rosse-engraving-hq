@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { canEditStock } from '../lib/format'
 import { addStock, setStockCount } from '../lib/data'
-import { Field, Notice } from '../components/ui'
+import { EmptyState, Field, Notice } from '../components/ui'
 
 // Plain groups so a long stock list stays scannable. Anything new
 // Landon adds lands in Other until it earns its own group.
@@ -62,11 +62,14 @@ export default function Stock({ stock, role, refresh }) {
       {error && <p className="error">{error}</p>}
 
       {stock.length === 0 ? (
-        <p className="empty">
-          {editable
-            ? 'No stock lines yet. Add the first one below.'
+        <EmptyState
+          title="No stock lines yet"
+          text={editable
+            ? 'Blanks you track show up here with on-hand and available counts.'
             : 'No stock lines yet. Ask Landon to add stock.'}
-        </p>
+          actionLabel={editable ? '+ Add the first stock line' : undefined}
+          onAction={editable ? () => setShowForm(true) : undefined}
+        />
       ) : (
         GROUPS.map(([group]) => {
           const rows = stock.filter((s) => groupOf(s.item) === group)

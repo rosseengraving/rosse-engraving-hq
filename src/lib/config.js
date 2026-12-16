@@ -15,3 +15,6 @@ export const COMMISSION = {
   firstOrderRate: 0.15,
   repeatRate: 0.10
 }
+
+// Shown in Settings so anyone can say which version they are on.
+export const APP_VERSION = '1.1.0'

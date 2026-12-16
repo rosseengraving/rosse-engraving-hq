@@ -16,12 +16,37 @@
 
 export const HELP_ENTRIES = [
   {
+    id: 'today-screen',
+    question: 'What is the Today screen?',
+    keywords: ['today', 'home', 'dashboard', 'needs attention', 'overdue', 'follow up due'],
+    intro: '',
+    steps: [
+      'Today is the home screen. "Needs attention" lists overdue orders, orders due today, follow-ups due, orders not priced, balances owing, and stock running low.',
+      'Tap any row and it opens that list already filtered to just those items.',
+      'The boxes under "At a glance" are open orders, in production, due in 3 days, and balance owing. They tap through too.',
+      'Quick actions start an order, open the quote calculator, the call list, or stock.'
+    ],
+    note: 'Sales only sees their own orders and follow-ups here.'
+  },
+  {
+    id: 'settings-screen',
+    question: 'Where are settings and sign out?',
+    keywords: ['settings', 'profile', 'account', 'version', 'sign out', 'log out'],
+    intro: '',
+    steps: [
+      'Tap More, then Settings.',
+      'It shows your name, email, and role, plus the app version.',
+      'Sign out is at the bottom. The app also signs you out on its own after 10 quiet minutes.'
+    ],
+    note: 'Updates load on their own when you open the app. There is nothing to reinstall.'
+  },
+  {
     id: 'quote-calculator',
     question: 'How do I quote a job?',
     keywords: ['quote', 'calculator', 'price', 'how much', 'cost', 'discount'],
     intro: '',
     steps: [
-      'Tap the Prices tab. The quote calculator is at the top.',
+      'Tap Prices (Sales: More, then Prices, or Quote a job on Today). The quote calculator is at the top.',
       'Pick the product, type the quantity, and tick Detailed or Front & back if they apply.',
       'Volume discounts come off on their own: 25+ cups 5% off, 50+ business cups 10% off.',
       'Metal cards are $2.00 flat. A bulk discount goes in the Extra discount box, same as on the invoice. Ask Landon before promising one.',

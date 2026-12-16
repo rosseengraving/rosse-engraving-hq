@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { money, shortDate, STATUSES, PAYMENT_METHODS, canChangePrices, canDeleteOrders } from '../lib/format'
 import { addPayment, addStep, createOrder, deleteOrder, deleteStep, toggleStep, updateOrder } from '../lib/data'
-import { Field, MoneyLine, Notice, StatusPill } from '../components/ui'
+import { EmptyState, Field, MoneyLine, Notice, StatusPill } from '../components/ui'
 import { memberColor, membersByAuthId } from '../lib/colors'
 import { BUSINESS } from '../lib/config'
 import { QUICK_FILTERS, ORDER_SORTS, quickFilterMatch, sortOrders, customerHistory } from '../lib/orderList'
@@ -19,7 +19,7 @@ const dueFlag = (o) => {
   return null
 }
 
-export default function Pipeline({ orders, stock, members = [], role, refresh }) {
+export default function Pipeline({ orders, stock, members = [], role, refresh, preset = '', clearPreset }) {
   // Only one filter at a time (Landon, Dec 15, 2026): a remembered
   // quick filter and status from before that rule collapse to the
   // quick filter. Sort is ordering, not a filter, so it stays put.
@@ -37,6 +37,18 @@ export default function Pipeline({ orders, stock, members = [], role, refresh })
   useEffect(() => { try { window.localStorage.setItem('hq-orders-status', filter) } catch { /* ignore */ } }, [filter])
   useEffect(() => { try { window.localStorage.setItem('hq-orders-quick', quick) } catch { /* ignore */ } }, [quick])
   useEffect(() => { try { window.localStorage.setItem('hq-orders-sort', sort) } catch { /* ignore */ } }, [sort])
+  // Tap-through from Today: land already filtered, or with the add
+  // form open. One filter at a time, same as the Filter panel.
+  useEffect(() => {
+    if (!preset) return
+    if (preset === 'add') setShowForm(true)
+    else if (QUICK_FILTERS.some((f) => f.id === preset)) {
+      setQuick(preset)
+      setFilter(ALL)
+      setQuery('')
+    }
+    if (clearPreset) clearPreset()
+  }, [preset, clearPreset])
   // Filter sheet draft: choices only land on Apply; closing changes nothing.
   const [draft, setDraft] = useState(null)
   const [query, setQuery] = useState('')
@@ -235,21 +247,21 @@ export default function Pipeline({ orders, stock, members = [], role, refresh })
       {error && <p className="error">{error}</p>}
 
       {filtered.length === 0 ? (
-        <div className="empty">
-          <p>
-            {orders.length === 0
-              ? 'No orders yet. Tap + Add order to add the first one.'
-              : 'Nothing matches that search or filter.'}
-          </p>
-          {orders.length > 0 && (activeLabel || query) && (
-            <button
-              className="btn small"
-              onClick={() => { setFilter(ALL); setQuick('all'); setQuery('') }}
-            >
-              Clear search and filters
-            </button>
-          )}
-        </div>
+        orders.length === 0 ? (
+          <EmptyState
+            title="No orders yet"
+            text="Orders you add show up here with their status, due date, and balance."
+            actionLabel="+ Add the first order"
+            onAction={openForm}
+          />
+        ) : (
+          <EmptyState
+            title="Nothing matches"
+            text="No orders match that search or filter. Clear them to see everything."
+            actionLabel="Clear search and filters"
+            onAction={() => { setFilter(ALL); setQuick('all'); setQuery('') }}
+          />
+        )
       ) : (
         filtered.map((o) => {
           const creator = creatorByAuthId[o.createdBy] || null

@@ -4,6 +4,7 @@ import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listComm
 import { roleLabel } from './lib/format'
 import { useInstallPrompt } from './lib/useInstallPrompt'
 import InstallButton from './components/InstallButton'
+import { SkeletonCards } from './components/ui'
 import Auth from './screens/Auth'
 import Setup from './screens/Setup'
 // Screens load on demand so the first paint (sign-in, then Orders)
@@ -19,6 +20,8 @@ const People = lazy(() => import('./screens/People'))
 const Contacts = lazy(() => import('./screens/Contacts'))
 const Prices = lazy(() => import('./screens/Prices'))
 const More = lazy(() => import('./screens/More'))
+const Today = lazy(() => import('./screens/Today'))
+const Settings = lazy(() => import('./screens/Settings'))
 
 // Read a value out of the URL hash (e.g. #access-request=<id> or
 // #access_token=...&type=invite). The hash is used for both the invite
@@ -35,22 +38,27 @@ const hashParam = (name) => {
 // "make sure the sales is super simple"). Everything else — Can we
 // do it, Review, People, Help, Install, and Stock for Sales — lives
 // one tap in under More. Nothing is removed.
+// Today is the home screen (Dec 15 finishing batch): what needs
+// attention first, like Jobber/Square open. Bottom bar counts stay
+// Landon's Dec 14 rule — five owner, four Sales. Stock and, for
+// Sales, Prices live one tap in under More and on Today's quick
+// actions, so nothing takes more taps than before from home.
 const OWNER_TABS = [
+  { id: 'today', label: 'Today', icon: '⌂' },
   { id: 'pipeline', label: 'Orders', icon: '▦' },
   { id: 'contacts', label: 'Contacts', icon: '☎' },
-  { id: 'stock', label: 'Stock', icon: '▤' },
   { id: 'prices', label: 'Prices', icon: '$' },
   { id: 'more', label: 'More', icon: '•••' }
 ]
 const SALES_TABS = [
+  { id: 'today', label: 'Today', icon: '⌂' },
   { id: 'pipeline', label: 'Orders', icon: '▦' },
   { id: 'contacts', label: 'Contacts', icon: '☎' },
-  { id: 'prices', label: 'Prices', icon: '$' },
   { id: 'more', label: 'More', icon: '•••' }
 ]
 // Screens reached through More; the More button stays lit on them.
-const MORE_SCREENS = ['check', 'review', 'people', 'help', 'install', 'stock']
-const ALL_SCREENS = ['pipeline', 'contacts', 'stock', 'prices', 'more', ...MORE_SCREENS]
+const MORE_SCREENS = ['check', 'review', 'people', 'help', 'install', 'stock', 'settings']
+const ALL_SCREENS = ['today', 'pipeline', 'contacts', 'stock', 'prices', 'more', ...MORE_SCREENS]
 
 // Inactivity logout: 10 minutes with no activity signs you out, but at
 // 9 minutes the app asks "Are you still there?" first. Tapping yes
@@ -79,9 +87,9 @@ export default function App() {
     // remember the tab so a restart lands back where you were.
     try {
       const saved = window.localStorage.getItem('hq-tab')
-      return saved && ALL_SCREENS.includes(saved) ? saved : 'pipeline'
+      return saved && ALL_SCREENS.includes(saved) ? saved : 'today'
     } catch {
-      return 'pipeline'
+      return 'today'
     }
   })
   const [user, setUser] = useState(null)
@@ -105,8 +113,32 @@ export default function App() {
   const [highlightRequestId, setHighlightRequestId] = useState(null)
   // Inactivity warning: seconds left before the 30-minute sign-out.
   const [idleLeft, setIdleLeft] = useState(null)
+  // Tap-through presets from Today: open Orders/Contacts already
+  // filtered to the row that was tapped. Cleared once applied.
+  const [ordersPreset, setOrdersPreset] = useState('')
+  const [contactsPreset, setContactsPreset] = useState('')
+  const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine)
   const lastActivityRef = useRef(Date.now())
   const install = useInstallPrompt()
+
+  // Offline banner: say so plainly instead of spinning or erroring.
+  useEffect(() => {
+    const on = () => setOnline(true)
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => {
+      window.removeEventListener('online', on)
+      window.removeEventListener('offline', off)
+    }
+  }, [])
+
+  // Open a screen, optionally with a Today preset filter applied.
+  const openScreen = useCallback((target, preset = '') => {
+    if (target === 'pipeline') setOrdersPreset(preset)
+    if (target === 'contacts') setContactsPreset(preset)
+    setTab(target)
+  }, [])
 
   // Remember the tab so a restart (e.g. after minimising) lands back here.
   useEffect(() => {
@@ -250,7 +282,7 @@ export default function App() {
     setHighlightRequestId(null)
     setIdleLeft(null)
     try { window.localStorage.removeItem('hq-last-activity') } catch { /* ignore */ }
-    setTab('pipeline')
+    setTab('today')
   }
 
   // Inactivity logout. Only runs while signed in. Any tap, keypress or
@@ -368,7 +400,7 @@ export default function App() {
   if (!authChecked) {
     return (
       <div className="app">
-        <main className="main"><p className="loading">Loading…</p></main>
+        <main className="main"><SkeletonCards label="Loading Rosse Engraving HQ" /></main>
       </div>
     )
   }
@@ -467,25 +499,35 @@ export default function App() {
             You can&apos;t see any orders until Landon adds you under More, then People.
           </div>
         )}
-        {error && <p className="error">{error}</p>}
-        {loading && orders.length === 0 && !error && <p className="loading">Loading orders…</p>}
+        {!online && (
+          <p className="offline-bar">You are offline. Showing what is already loaded; new changes need a connection.</p>
+        )}
+        {error && (
+          <div className="notice warn" style={{ marginTop: 8 }}>
+            <p style={{ margin: '0 0 10px' }}>{error}</p>
+            <button className="btn small" onClick={() => refresh()}>Try again</button>
+          </div>
+        )}
+        {loading && orders.length === 0 && !error && <SkeletonCards label="Loading orders" />}
 
-        {MORE_SCREENS.includes(effectiveTab) && !(effectiveTab === 'stock' && role !== 'sales') && (
+        {MORE_SCREENS.includes(effectiveTab) && (
           <p style={{ margin: '8px 0 0' }}>
             <button className="btn small ghost" onClick={() => setTab('more')} style={{ minHeight: 44 }}>‹ More</button>
           </p>
         )}
-        <Suspense fallback={<p className="loading">Loading…</p>}>
+        <Suspense fallback={<SkeletonCards />}>
+        {effectiveTab === 'today' && <Today orders={orders} contacts={contacts} stock={stock} member={member} role={role} onOpen={openScreen} />}
         {effectiveTab === 'more' && <More role={role} installed={install.installed} onOpen={setTab} />}
-        {effectiveTab === 'pipeline' && <Pipeline orders={orders} stock={stock} members={members} role={role} refresh={refresh} />}
+        {effectiveTab === 'pipeline' && <Pipeline orders={orders} stock={stock} members={members} role={role} refresh={refresh} preset={ordersPreset} clearPreset={() => setOrdersPreset('')} />}
         {effectiveTab === 'stock' && <Stock stock={stock} role={role} refresh={refresh} />}
         {effectiveTab === 'check' && <Turnaround stock={stock} orders={orders} role={role} />}
         {effectiveTab === 'prices' && <Prices />}
         {effectiveTab === 'review' && <Review orders={orders} members={members} role={role} currentUserId={user.id} payouts={payouts} refreshPayouts={refreshPayouts} contacts={contacts} stock={stock} />}
-        {effectiveTab === 'contacts' && <Contacts contacts={contacts} members={members} role={role} currentUserId={user.id} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} />}
+        {effectiveTab === 'contacts' && <Contacts contacts={contacts} members={members} role={role} currentUserId={user.id} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} preset={contactsPreset} clearPreset={() => setContactsPreset('')} />}
         {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} highlightRequestId={highlightRequestId} />}
         {effectiveTab === 'help' && <Help />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('more')} />}
+        {effectiveTab === 'settings' && <Settings member={member} user={user} role={role} installed={install.installed} onOpen={setTab} onSignOut={signOut} />}
         </Suspense>
       </main>
 
@@ -493,7 +535,7 @@ export default function App() {
         {visibleTabs.map((t) => (
           <button
             key={t.id}
-            className={(effectiveTab === t.id || (t.id === 'more' && MORE_SCREENS.includes(effectiveTab) && !(effectiveTab === 'stock' && role !== 'sales'))) ? 'on' : ''}
+            className={(effectiveTab === t.id || (t.id === 'more' && MORE_SCREENS.includes(effectiveTab))) ? 'on' : ''}
             onClick={() => setTab(t.id)}
             aria-current={effectiveTab === t.id ? 'page' : undefined}
           >
