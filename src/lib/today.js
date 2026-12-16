@@ -24,7 +24,9 @@ export function todaySummary({ orders = [], contacts = [], stock = [], today }) 
     (x) => x.nextTouchDate && x.nextTouchDate <= today &&
       x.status !== 'customer' && x.status !== 'do_not_call'
   )
-  const lowStock = stock.filter((s) => s.available <= 5)
+  // Zero on hand is excluded: several items are seeded 0 until
+  // Landon counts them, and a false alarm every morning helps nobody.
+  const lowStock = stock.filter((s) => s.onHand > 0 && s.available <= 5)
   const balanceOwing = owing.reduce((sum, o) => sum + (o.balanceCad || 0), 0)
 
   // Needs attention, worst first. Each row taps through to the list
@@ -40,7 +42,7 @@ export function todaySummary({ orders = [], contacts = [], stock = [], today }) 
     id: 'due-today', tone: 'warn', count: dueToday.length,
     label: dueToday.length === 1 ? 'order due today' : 'orders due today',
     detail: dueToday.map((o) => o.customerName).slice(0, 3).join(', '),
-    target: 'pipeline', preset: 'open'
+    target: 'pipeline', preset: 'due-today'
   })
   if (followUps.length) attention.push({
     id: 'follow-ups', tone: 'warn', count: followUps.length,
@@ -62,7 +64,7 @@ export function todaySummary({ orders = [], contacts = [], stock = [], today }) 
   })
   if (lowStock.length) attention.push({
     id: 'low-stock', tone: 'plain', count: lowStock.length,
-    label: lowStock.length === 1 ? 'stock line running low' : 'stock lines running low',
+    label: lowStock.length === 1 ? 'stock item running low' : 'stock items running low',
     detail: lowStock.map((s) => `${s.item}${s.colour ? ` (${s.colour})` : ''} — ${s.available} available`).slice(0, 3).join(', '),
     target: 'stock', preset: ''
   })
@@ -70,7 +72,7 @@ export function todaySummary({ orders = [], contacts = [], stock = [], today }) 
   return {
     openCount: open.length,
     inProductionCount: inProduction.length,
-    dueSoonCount: dueToday.length + dueSoon.length,
+    dueSoonCount: dueSoon.length,
     balanceOwing,
     followUpCount: followUps.length,
     attention,

@@ -14,7 +14,7 @@
 // payroll record: if Landon and a rep agree different terms for a
 // customer, the agreement wins.
 
-import { COMMISSION } from './config'
+import { COMMISSION } from './config.js'
 
 export const FIRST_RATE = COMMISSION.firstOrderRate
 export const REPEAT_RATE = COMMISSION.repeatRate

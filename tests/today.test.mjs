@@ -15,21 +15,23 @@ const contacts = [
   { business: 'Future Co', nextTouchDate: '2026-12-20', status: 'contacted' }
 ]
 const stock = [
-  { item: '20oz tumbler', colour: 'Black', available: 24 },
-  { item: '20oz tumbler', colour: 'Purple', available: 6 },
-  { item: 'Slate coaster', colour: '', available: 3 }
+  { item: '20oz tumbler', colour: 'Black', onHand: 24, available: 24 },
+  { item: '20oz tumbler', colour: 'Purple', onHand: 6, available: 6 },
+  { item: 'Slate coaster', colour: '', onHand: 3, available: 3 },
+  { item: 'Hip flasks', colour: '', onHand: 0, available: 0 }
 ]
 
 const s = todaySummary({ orders, contacts, stock, today })
 assert.equal(s.openCount, 4)
 assert.equal(s.inProductionCount, 1)
-assert.equal(s.dueSoonCount, 2)
+assert.equal(s.dueSoonCount, 1) // next 3 days, not counting due today
 assert.equal(s.balanceOwing, 240)
 assert.equal(s.followUpCount, 1)
 assert.deepEqual(s.attention.map((a) => a.id),
   ['overdue', 'due-today', 'follow-ups', 'unpriced', 'owing', 'low-stock'])
 assert.equal(s.attentionCount, 7)
 assert.equal(s.attention[0].preset, 'overdue')
+assert.equal(s.attention[1].preset, 'due-today')
 assert.equal(s.attention[2].target, 'contacts')
 
 const empty = todaySummary({ orders: [], contacts: [], stock: [], today })

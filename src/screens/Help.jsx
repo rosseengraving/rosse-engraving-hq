@@ -40,7 +40,7 @@ export default function Help({ onBack }) {
       )}
 
       <div className="screen-head">
-        <h1>Ask Knox</h1>
+        <h1>Help</h1>
         <p>
           Ask how to do something in Rosse HQ. The answers are built into the
           app, so they work even with a bad connection.
@@ -83,7 +83,7 @@ export default function Help({ onBack }) {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Ask how to do something…"
-          aria-label="Ask Knox a question"
+          aria-label="Ask a help question"
         />
         <button className="btn primary" type="submit" disabled={!draft.trim()}>
           Send

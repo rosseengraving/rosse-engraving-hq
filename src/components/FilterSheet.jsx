@@ -25,9 +25,11 @@ export function FilterButton({ activeLabel = '', onClick, label = 'Filter' }) {
 export function FilterSheet({ title = 'Filter', applyLabel = 'Apply', onApply, onClearAll, onClose, children }) {
   const closeRef = useRef(null)
 
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   useEffect(() => {
     closeRef.current?.focus()
-    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e) => { if (e.key === 'Escape') onCloseRef.current() }
     document.addEventListener('keydown', onKey)
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -35,7 +37,7 @@ export function FilterSheet({ title = 'Filter', applyLabel = 'Apply', onApply, o
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = prevOverflow
     }
-  }, [onClose])
+  }, [])
 
   return (
     <div className="modal-backdrop filter-backdrop" onClick={onClose}>

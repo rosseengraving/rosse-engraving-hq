@@ -38,7 +38,7 @@ export default function Review({ orders, members = [], role = null, currentUserI
 
     // "Still outstanding" counts only orders where money is actually owed:
     // a quote is not owed yet, so quotes are left out.
-    const owing = orders.filter((o) => isActiveOrder(o) && o.status !== 'quote')
+    const owing = orders.filter((o) => isActiveOrder(o) && o.status !== 'quote' && (o.balanceCad || 0) > 0)
     const outstanding = owing.reduce((s, o) => s + (o.balanceCad || 0), 0)
 
     return {
@@ -137,7 +137,7 @@ export default function Review({ orders, members = [], role = null, currentUserI
     <div>
       <div className="screen-head">
         <h1>Review</h1>
-        <p>Monthly totals, in Edmonton time. Income counts on the day the payment was received.</p>
+        <p>{role === 'sales' ? 'Your monthly totals' : 'Monthly totals'}, in Alberta time. Income counts on the day the payment was received.</p>
       </div>
 
       <div className="card">
@@ -170,9 +170,9 @@ export default function Review({ orders, members = [], role = null, currentUserI
           <div className="s">worth {money(summary.completedValue)}</div>
         </div>
         <div className="stat">
-          <div className="k">Still outstanding</div>
+          <div className="k">Balance owing</div>
           <div className="v">{money(summary.outstanding)}</div>
-          <div className="s">across {summary.activeCount} active order{summary.activeCount === 1 ? '' : 's'}</div>
+          <div className="s">across {summary.activeCount} order{summary.activeCount === 1 ? '' : 's'}</div>
         </div>
       </div>
 
@@ -285,7 +285,7 @@ export default function Review({ orders, members = [], role = null, currentUserI
                   <span className="pill">{roleLabel(m.role)}</span>
                 </div>
                 <div className="row-sub">
-                  {orderCount} order{orderCount === 1 ? '' : 's'} · {money(salesTotal)} sold · {money(paidTotal)} paid
+                  {orderCount} order{orderCount === 1 ? '' : 's'} · {money(salesTotal)} in orders · {money(paidTotal)} paid
                 </div>
                 {commission && (
                   <>
@@ -342,7 +342,7 @@ export default function Review({ orders, members = [], role = null, currentUserI
         </>
       )}
 
-      <h3 className="section-title">Backup and export</h3>
+      <h3 className="section-title">Backup and downloads</h3>
       <div className="card">
         <p style={{ marginTop: 0 }}>
           Download a copy of what you can see in the app. Keep the backup file
@@ -350,11 +350,11 @@ export default function Review({ orders, members = [], role = null, currentUserI
         </p>
         <div className="btnrow" style={{ flexWrap: 'wrap' }}>
           <button className="btn" onClick={() => downloadText(`rosse-orders-${edmontonDate(new Date().toISOString())}.csv`, ordersCsv(orders), 'text/csv')}>
-            Orders CSV ({orders.length})
+            Orders spreadsheet ({orders.length})
           </button>
           {(role === 'owner' || role === 'co_owner') && (
             <button className="btn" onClick={() => downloadText(`rosse-contacts-${edmontonDate(new Date().toISOString())}.csv`, contactsCsv(contacts), 'text/csv')}>
-              Contacts CSV ({contacts.length})
+              Contacts spreadsheet ({contacts.length})
             </button>
           )}
           <button className="btn primary" onClick={() => downloadText(
@@ -362,7 +362,7 @@ export default function Review({ orders, members = [], role = null, currentUserI
             backupJson({ orders, contacts: (role === 'owner' || role === 'co_owner') ? contacts : [], stock, members, payouts }),
             'application/json'
           )}>
-            Full backup (JSON)
+            {role === 'sales' ? 'Download my backup file' : 'Full backup file'}
           </button>
         </div>
       </div>

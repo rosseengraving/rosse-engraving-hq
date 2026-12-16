@@ -5,7 +5,7 @@ import { money } from '../lib/format'
 import { BUSINESS } from '../lib/config'
 import { Field, MoneyLine, Notice } from '../components/ui'
 
-export default function Prices() {
+export default function Prices({ role }) {
   return (
     <div>
       <div className="screen-head">
@@ -13,7 +13,7 @@ export default function Prices() {
         <p>Current list, CAD. Quote only these numbers.</p>
       </div>
 
-      <QuoteCalculator />
+      <QuoteCalculator role={role} />
 
       {PRICE_LIST.map((section) => (
         <div key={section.group}>
@@ -39,17 +39,18 @@ export default function Prices() {
   )
 }
 
-function QuoteCalculator() {
+function QuoteCalculator({ role }) {
   const [productId, setProductId] = useState('tumbler_business')
   const [quantity, setQuantity] = useState(25)
   const [detailed, setDetailed] = useState(false)
   const [frontBack, setFrontBack] = useState(false)
   const [extraPct, setExtraPct] = useState('')
+  const [reorder, setReorder] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const opts = quoteOptions(productId)
   const quote = useMemo(
-    () => buildQuote({ productId, quantity, detailed, frontBack, extraDiscountPct: extraPct }),
+    () => buildQuote({ productId, quantity, detailed, frontBack, reorder, extraDiscountPct: role === 'sales' ? 0 : extraPct }),
     [productId, quantity, detailed, frontBack, extraPct]
   )
 
@@ -80,10 +81,16 @@ function QuoteCalculator() {
             value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quote quantity"
           />
         </Field>
+        {productId === 'tumbler_business' && (
+          <label className="check">
+            <input type="checkbox" checked={reorder} onChange={(e) => setReorder(e.target.checked)} />
+            <span className="label">Reorder — $30 a cup, no first-cup price</span>
+          </label>
+        )}
         {opts.detailed && (
           <label className="check">
             <input type="checkbox" checked={detailed} onChange={(e) => setDetailed(e.target.checked)} />
-            <span className="label">Detailed design</span>
+            <span className="label">Detailed design{productId === 'tumbler_oneoff' || productId === 'tumbler_business' ? ' (+$5 / cup)' : ''}</span>
           </label>
         )}
         {opts.frontBack && (
@@ -94,13 +101,15 @@ function QuoteCalculator() {
         )}
         <Field
           label="Extra discount % (optional)"
-          hint={productId === 'metal_card'
-            ? 'Cards are $2.00 flat. Bulk discount goes here, same as on the invoice. Ask Landon before promising one.'
-            : 'Only if Landon approved it. Volume discounts below are automatic.'}
+          hint={role === 'sales'
+            ? 'Discounts beyond the automatic ones go through Landon first.'
+            : productId === 'metal_card'
+              ? 'Cards are $2.00 flat, 5% bulk at 200+ comes off on its own. Anything extra goes here, same as on the invoice.'
+              : 'Only if Landon approved it. Volume discounts below are automatic.'}
         >
           <input
             className="input" type="number" min="0" max="100" step="0.25" inputMode="decimal"
-            value={extraPct} onChange={(e) => setExtraPct(e.target.value)}
+            value={role === 'sales' ? '' : extraPct} disabled={role === 'sales'} onChange={(e) => setExtraPct(e.target.value)}
             placeholder="e.g. 5" aria-label="Extra discount percent"
           />
         </Field>

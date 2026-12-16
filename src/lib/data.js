@@ -36,6 +36,25 @@
 
 import { supabase } from './supabase'
 
+// PostgREST caps a single response (1000 rows by default). Page
+// through with range() so counts, balances, and backups never
+// silently truncate as the business grows. `build` returns a fresh
+// query each call (queries are single-use once ranged).
+async function fetchAll(build) {
+  const PAGE = 1000
+  const rows = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await build().range(from, from + PAGE - 1)
+    if (error) throw error
+    rows.push(...(data || []))
+    if (!data || data.length < PAGE) return rows
+  }
+}
+
+// ilike treats _ and % as wildcards; emails contain underscores, so
+// escape them for an exact case-insensitive match.
+const ilikeExact = (value) => String(value).replace(/[\\%_]/g, '\\$&')
+
 // ---------- mapping ----------
 
 const mapOrder = (row, payments = [], steps = []) => {
@@ -101,7 +120,7 @@ export async function getMemberByEmail(email) {
   const { data, error } = await supabase
     .from('members')
     .select('*')
-    .ilike('email', email)
+    .ilike('email', ilikeExact(email))
     .maybeSingle()
   if (error) throw error
   return data ? mapMember(data) : null
@@ -124,12 +143,11 @@ export async function getMemberByAuthId(authId) {
 }
 
 export async function listMembers() {
-  const { data, error } = await supabase
+  const data = await fetchAll(() => supabase
     .from('members')
     .select('*')
-    .order('name', { ascending: true })
-  if (error) throw error
-  return (data || []).map(mapMember)
+    .order('name', { ascending: true }))
+  return data.map(mapMember)
 }
 
 export async function addMember({ email, name, role }) {
@@ -234,12 +252,11 @@ export async function requestAccess({ name, email, requestedRole }) {
 }
 
 export async function listAccessRequests() {
-  const { data, error } = await supabase
+  const data = await fetchAll(() => supabase
     .from('access_requests')
     .select('*')
-    .order('requested_at', { ascending: false })
-  if (error) throw error
-  return (data || []).map(mapAccessRequest)
+    .order('requested_at', { ascending: false }))
+  return data.map(mapAccessRequest)
 }
 
 // The signed-in person's own live request (pending or approved), for
@@ -249,7 +266,7 @@ export async function getAccessRequestForEmail(email) {
   const { data, error } = await supabase
     .from('access_requests')
     .select('*')
-    .ilike('email', email)
+    .ilike('email', ilikeExact(email))
     .in('status', ['pending', 'approved'])
     .order('requested_at', { ascending: false })
     .maybeSingle()
@@ -338,26 +355,25 @@ export async function completeAccessSetup(username) {
 // ---------- orders ----------
 
 export async function listOrders() {
-  const { data: orders, error } = await supabase
-    .from('orders')
-    .select('*')
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  const { data: payments, error: pErr } = await supabase.from('payments').select('*')
-  if (pErr) throw pErr
-  const { data: steps, error: sErr } = await supabase.from('steps').select('*')
-  if (sErr) throw sErr
-  return (orders || []).map((o) =>
+  const [orders, payments, steps] = await Promise.all([
+    fetchAll(() => supabase.from('orders').select('*')
+      .order('created_at', { ascending: false }).order('id', { ascending: false })),
+    fetchAll(() => supabase.from('payments').select('*').order('id', { ascending: true })),
+    fetchAll(() => supabase.from('steps').select('*').order('id', { ascending: true }))
+  ])
+  return orders.map((o) =>
     mapOrder(
       o,
-      (payments || []).filter((p) => p.order_id === o.id),
-      (steps || []).filter((s) => s.order_id === o.id)
+      payments.filter((p) => p.order_id === o.id),
+      steps.filter((s) => s.order_id === o.id)
     )
   )
 }
 
 export async function createOrder({ customerName, itemDescription, stockItemId, quantity, totalCad, dueDate, notes }) {
-  if (!(Number(quantity) >= 1)) throw new Error('Quantity must be at least 1.')
+  if (!String(customerName || '').trim()) throw new Error('Enter the customer name.')
+  if (!String(itemDescription || '').trim()) throw new Error('Enter what the order is for.')
+  if (!(Number.isInteger(Number(quantity)) && Number(quantity) >= 1)) throw new Error('Quantity must be a whole number, at least 1.')
   if (totalCad !== '' && totalCad !== null && totalCad !== undefined && Number(totalCad) < 0)
     throw new Error('Total cannot be less than $0.')
   // Per-user isolation: attribute the order to the signed-in user.
@@ -383,7 +399,7 @@ export async function createOrder({ customerName, itemDescription, stockItemId, 
       // picked up or cancelled.
       stock_item_id: stockItemId ? Number(stockItemId) : null,
       quantity: Number(quantity),
-      total_cad: totalCad === '' || totalCad === null ? null : Number(totalCad),
+      total_cad: totalCad === '' || totalCad === null || totalCad === undefined ? null : Number(totalCad),
       status: 'quote',
       due_date: dueDate || null,
       notes: notes ? notes.trim() : '' // column is NOT NULL
@@ -545,16 +561,16 @@ export async function listContacts() {
   // full-row read only adds the private notes/next_step where RLS
   // allows. Fetching select=* from both nearly doubled the payload
   // (638 contacts) for no extra information.
-  const [board, full] = await Promise.all([
-    supabase.from('contact_board')
+  const [boardRows, fullRows] = await Promise.all([
+    fetchAll(() => supabase.from('contact_board')
       .select('id,business,person,email,phone,status,town,category,priority,assigned_to,contacted_by,contacted_at,last_touch,created_by,assigned_name,assigned_color,contacted_name,contacted_color,created_name,reserved_for_email,reserved_for_name,reserved_color')
-      .order('business', { ascending: true }),
-    supabase.from('contacts').select('id,notes,next_step,next_touch_date')
+      .order('business', { ascending: true }).order('id', { ascending: true })),
+    fetchAll(() => supabase.from('contacts').select('id,notes,next_step,next_touch_date')
+      .order('id', { ascending: true }))
   ])
-  if (board.error) throw board.error
   const fullById = {}
-  for (const row of full.data || []) fullById[row.id] = row
-  return (board.data || []).map((row) => {
+  for (const row of fullRows) fullById[row.id] = row
+  return boardRows.map((row) => {
     const mine = fullById[row.id]
     const mapped = mapContact({ ...row, notes: mine ? mine.notes : null, next_step: mine ? mine.next_step : null, next_touch_date: mine ? mine.next_touch_date : null })
     mapped.canEdit = Boolean(mine)
@@ -642,12 +658,11 @@ const mapPayout = (row) => ({
 })
 
 export async function listCommissionPayouts() {
-  const { data, error } = await supabase
+  const data = await fetchAll(() => supabase
     .from('commission_payouts')
     .select('*')
-    .order('paid_at', { ascending: false })
-  if (error) throw error
-  return (data || []).map(mapPayout)
+    .order('paid_at', { ascending: false }).order('id', { ascending: false }))
+  return data.map(mapPayout)
 }
 
 export async function addCommissionPayout({ memberAuthId, orderId, amountCad, note }) {

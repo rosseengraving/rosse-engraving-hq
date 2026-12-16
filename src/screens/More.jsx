@@ -21,21 +21,21 @@ export default function More({ role, installed, onOpen }) {
     {
       id: 'check',
       label: 'Can we do it?',
-      desc: 'Check stock and the engraving queue before saying yes to a customer.'
+      desc: 'Check stock and the orders ahead before saying yes to a customer.'
     },
     {
       id: 'review',
       label: 'Review',
       desc: canManage
-        ? 'Sales, commission owed, team totals, and backup/export.'
-        : 'Your sales, commission owed to you, and backup/export.'
+        ? 'Sales, commission owed, team totals, and backup.'
+        : 'Your sales, commission owed to you, and backup.'
     },
     {
       id: 'people',
       label: 'People',
       desc: canManage
         ? 'Team list, invites, and access requests.'
-        : 'Who is on the team and what each role can do.'
+        : 'Your sign-in details and what Sales can do.'
     },
     {
       id: 'help',

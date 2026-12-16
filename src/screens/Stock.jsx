@@ -12,7 +12,7 @@ const GROUPS = [
   ['Cards and tags', /card|pet tag/i],
   ['Other', /./]
 ]
-const groupOf = (item) => GROUPS.find(([, re]) => re.test(item || ''))[0]
+const groupOf = (item) => (GROUPS.find(([, re]) => re.test(item || '')) || ['Other'])[0]
 
 export default function Stock({ stock, role, refresh }) {
   const editable = canEditStock(role)
@@ -63,11 +63,11 @@ export default function Stock({ stock, role, refresh }) {
 
       {stock.length === 0 ? (
         <EmptyState
-          title="No stock lines yet"
+          title="No stock items yet"
           text={editable
             ? 'Blanks you track show up here with on-hand and available counts.'
-            : 'No stock lines yet. Ask Landon to add stock.'}
-          actionLabel={editable ? '+ Add the first stock line' : undefined}
+            : 'No stock items yet. Ask Landon to add stock.'}
+          actionLabel={editable ? '+ Add the first stock item' : undefined}
           onAction={editable ? () => setShowForm(true) : undefined}
         />
       ) : (

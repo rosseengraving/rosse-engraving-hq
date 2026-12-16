@@ -6,7 +6,7 @@ const csvCell = (value) => {
   if (value === null || value === undefined) return ''
   let s = String(value)
   // Stop spreadsheet formula injection from customer-typed text.
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
+  if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s
   return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
 }
 

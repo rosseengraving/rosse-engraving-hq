@@ -12,7 +12,7 @@ export default function Turnaround({ stock, orders, role }) {
   const [quantity, setQuantity] = useState('')
   const [detail, setDetail] = useState('simple')
 
-  const selected = stock.find((s) => s.id === stockId) || null
+  const selected = stock.find((s) => String(s.id) === String(stockId)) || null
 
   const jobsAhead = useMemo(
     () =>
@@ -44,14 +44,14 @@ export default function Turnaround({ stock, orders, role }) {
     <div>
       <div className="screen-head">
         <h1>Can we do it?</h1>
-        <p>Check stock and the engraving queue before saying yes to a customer. This never promises a date — it only says whether the blanks are here and how much engraving is ahead of it.</p>
+        <p>Check stock and the orders ahead before saying yes to a customer. This never promises a date — it only says whether the blanks are here and how much engraving is ahead of it.{isSales ? ' Orders ahead counts only your own orders, not the full shop queue.' : ''}</p>
       </div>
 
       {stock.length === 0 ? (
         <Notice warn>
           {isSales
-            ? 'No stock lines yet. Ask Landon to add stock — only the owner can add it.'
-            : 'No stock lines yet. Add stock first, then this check will work.'}
+            ? 'No stock items yet. Ask Landon to add stock.'
+            : 'No stock items yet. Add stock first, then this check will work.'}
         </Notice>
       ) : (
         <>
@@ -76,6 +76,7 @@ export default function Turnaround({ stock, orders, role }) {
                 type="number"
                 min="1"
                 step="1"
+                inputMode="numeric"
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 placeholder="e.g. 25"

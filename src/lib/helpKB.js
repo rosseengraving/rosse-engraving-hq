@@ -48,11 +48,11 @@ export const HELP_ENTRIES = [
     steps: [
       'Tap Prices (Sales: More, then Prices, or Quote a job on Today). The quote calculator is at the top.',
       'Pick the product, type the quantity, and tick Detailed or Front & back if they apply.',
-      'Volume discounts come off on their own: 25+ cups 5% off, 50+ business cups 10% off.',
+      'Volume discounts come off on their own where they apply: cups, coasters, coaster sets, and keychains.',
       'Metal cards are $2.00 flat. A bulk discount goes in the Extra discount box, same as on the invoice. Ask Landon before promising one.',
-      'Tap "Copy / share quote" to send the breakdown to the customer.'
+      'Tap "Copy / share quote", then paste or send the text to the customer.'
     ],
-    note: 'Custom jobs, photo work, and bring-your-own items go through Landon first.'
+    note: 'Custom work, photo work, and bring-your-own items go through Landon first.'
   },
   {
     id: 'find-order',
@@ -62,10 +62,10 @@ export const HELP_ENTRIES = [
     steps: [
       'On the Orders tab, type a customer, item, or note in the search box.',
       'Tap Filter, then choose one: Open, Overdue, Balance owing, Not priced, or a status. Only one filter at a time; picking a new one replaces the old. The Filter button shows the one that is on.',
-      'Sort by is in the same Filter panel: newest, due soonest, balance owing, or customer A to Z. Tap Clear all to reset. The app remembers your pick.',
+      'Tap "Show ... orders" to apply your pick. Sort by is in the same Filter panel: newest, due soonest, largest balance first, or customer A to Z. To reset, tap Filter, Clear all, then Show. Clear the search box separately. The app remembers your pick.',
       'Open an order and scroll to "This customer" to see their other orders, or start a new order for them.'
     ],
-    note: 'Sales only ever sees their own orders here.'
+    note: 'A Sales account only sees its own orders here.'
   },
   {
     id: 'backup-export',
@@ -73,10 +73,10 @@ export const HELP_ENTRIES = [
     keywords: ['backup', 'export', 'csv', 'download', 'spreadsheet'],
     intro: '',
     steps: [
-      'Tap More, then Review, and scroll to "Backup and export".',
-      '"Orders CSV" downloads the orders you can see as a spreadsheet file.',
-      '"Full backup (JSON)" downloads everything you can see in one file. Keep it somewhere safe, like Drive.',
-      'Owner and co-owner also get a Contacts CSV button.'
+      'Tap More, then Review, and scroll to "Backup and downloads".',
+      '"Orders spreadsheet" downloads the orders you can see as a spreadsheet file.',
+      '"Full backup file" downloads everything you can see in one file. Keep it somewhere safe, like Drive.',
+      'Owner and co-owner also get a Contacts spreadsheet button.'
     ],
     note: 'An export only contains what your account can already see in the app.'
   },
@@ -91,7 +91,7 @@ export const HELP_ENTRIES = [
     steps: [
       'Tap the Contacts tab. Green is should contact, yellow is could contact, blue is already contacted, red is do not contact.',
       'Call, Text, and Mark contacted are right on each row. Tap a business to open it for notes and status.',
-      'Tap Filter, then choose one: town, status, priority colour, follow-up, or who is working it. Only one filter at a time; picking a new one replaces the old. The Filter button shows the one that is on, and Clear all resets it. The app remembers your pick.',
+      'Tap Filter, then choose one: town, status, priority colour, follow-up, or who is working it. Only one filter at a time; picking a new one replaces the old. Tap "Show ... contacts" to apply. To reset, tap Filter, Clear all, then Show. Clear the search box separately. The app remembers your pick.',
       'Pipeline view shows the same contacts as stage columns: Not contacted, Contacted, Replied, Quoted, Customer. Tap Move on a card to change its stage.',
       'After you contact them, tap "Mark contacted". Everyone on the team sees your name and the date on that contact, so nobody calls twice.',
       'Tapped it by mistake? Tap "Undo contacted".',
@@ -99,7 +99,7 @@ export const HELP_ENTRIES = [
       'Need to call back later? Open the contact and set a follow-up date under Follow up. Overdue and due-today follow-ups are under Filter, with a count on the Contacts tab.',
       'A contact marked "Reserved for" someone is held for a person who has not joined the app yet. It becomes theirs when they finish setup.'
     ],
-    note: 'Your notes on a contact are private. Only you, Landon, and a co-owner can read them.'
+    note: 'Notes on contacts assigned to you are private to you, Landon, and a co-owner. Notes on unassigned contacts can be seen by Sales users who can work that contact.'
   },
   {
     id: 'add-order',
@@ -164,7 +164,7 @@ export const HELP_ENTRIES = [
     ],
     intro: '',
     steps: [
-      'Tap the Stock tab at the bottom.',
+      'Tap Check stock on Today, or More, then Stock.',
       'Each item shows its colour and a big number under "On hand". That number is how many you have right now.'
     ],
     note: 'Everyone on the team can see stock. Only the owner or co-owner can change it.'
@@ -180,7 +180,7 @@ export const HELP_ENTRIES = [
     ],
     intro: '',
     steps: [
-      'Tap the Stock tab.',
+      'Tap Check stock on Today, or More, then Stock.',
       'Find the item, then tap "Set count..." under it.',
       'Type the true number you have on hand.',
       'Tap "Set".'
@@ -197,7 +197,7 @@ export const HELP_ENTRIES = [
     ],
     intro: '',
     steps: [
-      'Tap the Stock tab.',
+      'Tap Check stock on Today, or More, then Stock.',
       'Tap the "+ Add stock item" button.',
       'Type the item, like "20oz tumbler".',
       'Type the colour, like "Black".',
@@ -252,12 +252,12 @@ export const HELP_ENTRIES = [
     ],
     intro: '',
     steps: [
-      'Tap More at the bottom, then People.',
+      'Owner only. Tap More at the bottom, then People.',
       'Tap the "+ Invite person" button.',
       'Type their name and their email.',
       'Pick their role: Owner, Co-owner, or Sales.',
-      'Tap "Send invite". They get an email to set up their own username and password.',
-      'The app confirms "Invite sent" and lists it under "Invites sent" under More, then People, until they finish setup.'
+      'Tap "Send invite". They get an email from hq@rosseengraving.ca to set up their own username and password. If it does not arrive, tell them to check spam or junk, or use "Get setup link" under "Invites sent" and send them the link yourself.',
+      'The app confirms "Invite sent" and lists it under "Invites sent" under More, then People, until they finish setting up.'
     ],
     note: 'You never see or set their password. They pick it themselves. They can also ask for access themselves from the sign-in screen, and you approve them under More, then People. An invite you sent by mistake can be cancelled under "Invites sent".'
   },
@@ -278,7 +278,7 @@ export const HELP_ENTRIES = [
       'Pick what you need to do: Sales or Co-owner.',
       'Tap "Send request". Landon gets an email about it.'
     ],
-    note: 'Landon reviews every request. If he approves, you get an email to set up your own username and password. Until then you cannot sign in.'
+    note: 'Landon reviews every request. If he approves, you get an email from hq@rosseengraving.ca to set up your own username and password. Check spam or junk if you do not see it. Until then you cannot sign in.'
   },
   {
     id: 'roles',
@@ -392,7 +392,7 @@ export const HELP_ENTRIES = [
     steps: [
       'Check the username spelling — it is all lower case.',
       'Check Caps Lock is off, then type the password again slowly.',
-      'If it still does not work, ask Landon to reset your password.'
+      'If it still does not work, ask Landon for a fresh setup link from People, then Invites sent.'
     ],
   },
   {
@@ -404,8 +404,8 @@ export const HELP_ENTRIES = [
     ],
     intro: '',
     steps: [
-      'Look at the top of the screen, next to your name.',
-      'Tap the "Sign out" button.'
+      'Tap "Sign out" at the top of the screen, next to your name.',
+      'Or tap More, then Settings, and tap "Sign out" at the bottom.'
     ],
     note: 'You will go back to the sign-in screen. Your orders and stock stay saved.'
   },
@@ -478,22 +478,6 @@ export const HELP_ENTRIES = [
     note: 'Only the owner or co-owner can tick off steps. Sales can add steps but cannot tick them off. To undo one, tap the ticked box again.'
   },
   {
-    id: 'find-order',
-    question: 'How do I find an order?',
-    keywords: [
-      'find order', 'find an order', 'search order', 'search', 'look up order',
-      'find customer', 'where is the order', 'find a customer', 'look for an order',
-      'search for an order', 'locate order'
-    ],
-    intro: '',
-    steps: [
-      'Tap the Orders tab.',
-      'Type the customer name, the item, or a word from the notes in the search box at the top.',
-      'Or tap one of the status buttons, like "In production", to see only orders with that status.'
-    ],
-    note: 'The list updates as you type. Clear the search box to see all orders again.'
-  },
-  {
     id: 'statuses-mean',
     question: 'What do the order statuses mean?',
     keywords: [
@@ -552,7 +536,7 @@ export const HELP_ENTRIES = [
     id: 'prices',
     question: 'What are the prices?',
     keywords: ['prices', 'price list', 'how much', 'what do we charge', 'quote', 'cost'],
-    intro: 'Prices tab at the bottom. Current list, CAD.',
+    intro: 'Owner and co-owner: Prices at the bottom. Sales: Quote a job on Today, or More, then Prices. Current list, CAD.',
     steps: [
       'Quote only the listed prices.',
       'Custom or unusual jobs go through Landon before any number is promised.'

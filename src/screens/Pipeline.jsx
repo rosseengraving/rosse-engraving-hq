@@ -12,10 +12,14 @@ const ALL = 'all'
 // Due-date flag for open orders: overdue, or due within 2 days.
 const dueFlag = (o) => {
   if (!o.dueDate || o.status === 'picked_up' || o.status === 'cancelled') return null
-  const due = new Date(o.dueDate + 'T23:59:59')
-  const days = Math.ceil((due - Date.now()) / 864e5)
-  if (days < 0) return { label: 'Overdue', color: 'var(--bad)' }
-  if (days <= 2) return { label: days === 0 ? 'Due today' : 'Due soon', color: 'var(--warn)' }
+  // Compare Edmonton date strings so the flag flips at Alberta
+  // midnight and agrees with the Overdue filter.
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Edmonton' })
+  if (o.dueDate < today) return { label: 'Overdue', color: 'var(--bad)' }
+  if (o.dueDate === today) return { label: 'Due today', color: 'var(--warn)' }
+  const soon = new Date(today + 'T12:00:00Z')
+  soon.setUTCDate(soon.getUTCDate() + 2)
+  if (o.dueDate <= soon.toISOString().slice(0, 10)) return { label: 'Due soon', color: 'var(--warn)' }
   return null
 }
 
@@ -42,7 +46,11 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
   useEffect(() => {
     if (!preset) return
     if (preset === 'add') setShowForm(true)
-    else if (QUICK_FILTERS.some((f) => f.id === preset)) {
+    else if (preset.startsWith('status:')) {
+      setFilter(preset.slice(7))
+      setQuick('all')
+      setQuery('')
+    } else if (QUICK_FILTERS.some((f) => f.id === preset)) {
       setQuick(preset)
       setFilter(ALL)
       setQuery('')
@@ -90,7 +98,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
 
   const selected = orders.find((o) => o.id === selectedId) || null
   const creatorByAuthId = useMemo(() => membersByAuthId(members), [members])
-  // Add order is always one tap away: top button + floating button.
+  // Add order is always one tap away: the floating button.
   // Opening jumps to the top so the form is right there, no scrolling hunt.
   const openForm = () => { setShowForm(true); window.scrollTo({ top: 0, behavior: 'smooth' }) }
 
@@ -122,6 +130,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
   if (selected) {
     return (
       <OrderDetail
+        key={selected.id}
         order={selected}
         stock={stock}
         role={role}
@@ -151,12 +160,6 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
           <button className="btn ghost small" onClick={() => refresh()} aria-label="Refresh orders">↻ Refresh</button>
         </div>
         <p>{orders.length} orders · {orders.filter((o) => o.status === 'in_production').length} in production</p>
-      </div>
-
-      <div style={{ marginBottom: 12 }}>
-        <button className="btn primary block" onClick={() => (showForm ? setShowForm(false) : openForm())}>
-          {showForm ? 'Close new order form' : '+ Add order'}
-        </button>
       </div>
 
       {showForm && (
@@ -400,7 +403,7 @@ function AddOrderForm({ onSubmit, onCancel, busy, isSales, stock }) {
           <input className="input" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </Field>
         <Field label="Notes">
-          <textarea className="input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Anything the engraver needs to know" />
+          <textarea className="input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Anything Landon needs to know" />
         </Field>
         {draftSaved && <p className="hint" style={{ margin: '0 0 8px' }}>Draft saved on this device.</p>}
         <div className="btnrow">
@@ -562,7 +565,7 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
               className="input"
               value={notes}
               onChange={(e) => onNotesChange(e.target.value)}
-              placeholder="Anything the engraver needs to know"
+              placeholder="Anything Landon needs to know"
               aria-label="Order notes"
             />
           </Field>

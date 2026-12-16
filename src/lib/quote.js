@@ -4,7 +4,7 @@
 // front & back +$7, 25+ cups 5% off, 50+ business cups 10% off;
 // coaster $12/$17, set of 4 $40/$50, 20+ coasters or 5+ sets 5% off;
 // keychain $10 flat, 25+ 5% off; pet tag $15 flat;
-// metal cards $2.00 flat, bulk discount applied on the invoice;
+// metal cards $2.00 flat, 5% bulk discount at 200+;
 // wood slice $10/$15.
 
 export const QUOTE_PRODUCTS = [
@@ -26,7 +26,7 @@ export const quoteOptions = (productId) => ({
   frontBack: ['tumbler_oneoff', 'tumbler_business'].includes(productId)
 })
 
-export function buildQuote({ productId, quantity, detailed = false, frontBack = false, extraDiscountPct = 0 }) {
+export function buildQuote({ productId, quantity, detailed = false, frontBack = false, reorder = false, extraDiscountPct = 0 }) {
   const product = QUOTE_PRODUCTS.find((p) => p.id === productId) || QUOTE_PRODUCTS[0]
   const qty = Math.max(1, Math.floor(Number(quantity) || 1))
   const lines = []
@@ -41,8 +41,12 @@ export function buildQuote({ productId, quantity, detailed = false, frontBack = 
     if (frontBack) add(`Front & back × ${qty} at +$7`, 7 * qty)
     if (qty >= 25) { autoPct = 5; autoLabel = '25+ cups, 5% off' }
   } else if (productId === 'tumbler_business') {
-    add('Business logo cups — first cup at $45', 45)
-    if (qty > 1) add(`Every cup after × ${qty - 1} at $30`, 30 * (qty - 1))
+    if (reorder) {
+      add(`Business logo cups (reorder) × ${qty} at $30`, 30 * qty)
+    } else {
+      add('Business logo cups — first cup at $45', 45)
+      if (qty > 1) add(`Every cup after × ${qty - 1} at $30`, 30 * (qty - 1))
+    }
     if (detailed) add(`Detailed design × ${qty} at +$5`, 5 * qty)
     if (frontBack) add(`Front & back × ${qty} at +$7`, 7 * qty)
     if (qty >= 50) { autoPct = 10; autoLabel = '50+ business cups, 10% off' }
@@ -62,6 +66,7 @@ export function buildQuote({ productId, quantity, detailed = false, frontBack = 
     add(`Pet tag × ${qty} at $15 flat`, 15 * qty)
   } else if (productId === 'metal_card') {
     add(`Metal business cards × ${qty} at $2.00`, 2 * qty)
+    if (qty >= 200) { autoPct = 5; autoLabel = '200+ cards, 5% bulk discount' }
   } else if (productId === 'wood_slice') {
     const unit = detailed ? 15 : 10
     add(`Wood slice ornament (${detailed ? 'detailed' : 'simple'}) × ${qty} at $${unit}`, unit * qty)

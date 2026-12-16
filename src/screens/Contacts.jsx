@@ -110,7 +110,7 @@ function loadFilters() {
       towns: Array.isArray(saved.towns) ? saved.towns.slice(0, 1) : [],
       priorities: Array.isArray(saved.priorities) ? saved.priorities.slice(0, 1) : [],
       statuses: Array.isArray(saved.statuses) ? saved.statuses.slice(0, 1) : [],
-      followUp: ['overdue', 'today', 'upcoming'].includes(saved.followUp) ? saved.followUp : ''
+      followUp: ['overdue', 'today', 'upcoming', 'due'].includes(saved.followUp) ? saved.followUp : ''
     }
     // Only one filter at a time (Landon, Dec 15, 2026): a remembered
     // stack from before that rule collapses to the first one set.
@@ -157,17 +157,20 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
   // follow-up filter only holds one state, so due = overdue first;
   // if none are overdue, today. (Badge count covers both.)
   useEffect(() => {
-    if (preset !== 'followup') return
-    const today = todayEdmonton()
-    const anyOverdue = contacts.some((x) => x.nextTouchDate && x.nextTouchDate < today &&
-      x.status !== 'customer' && x.status !== 'do_not_call')
-    setFilters((f) => ({
-      ...f, view: 'list', scope: 'all', towns: [], priorities: [], statuses: [],
-      followUp: anyOverdue ? 'overdue' : 'today'
-    }))
+    if (preset !== 'followup' && preset !== 'calllist') return
+    if (preset === 'followup') {
+      // Overdue and due-today together, matching the Today count.
+      setFilters((f) => ({
+        ...f, view: 'list', scope: 'all', towns: [], priorities: [], statuses: [],
+        followUp: 'due'
+      }))
+    } else {
+      // Call list: best next calls, nothing remembered in the way.
+      setFilters((f) => ({ ...DEFAULT_FILTERS, view: 'list' }))
+    }
     setQuery('')
     if (clearPreset) clearPreset()
-  }, [preset, contacts, clearPreset])
+  }, [preset, clearPreset])
 
   const setFilter = useCallback((patch) => {
     setFilters((f) => ({ ...f, ...patch }))
@@ -224,7 +227,10 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
     if (skip !== 'priorities' && f.priorities.length && !f.priorities.includes(x.priority)) return false
     if (skip !== 'statuses' && f.statuses.length && !f.statuses.includes(x.status) &&
         !pinnedIds.has(x.id)) return false
-    if (skip !== 'followUp' && f.followUp && followUpState(x) !== f.followUp) return false
+    if (skip !== 'followUp' && f.followUp) {
+      const st = followUpState(x)
+      if (f.followUp === 'due' ? (st !== 'overdue' && st !== 'today') : st !== f.followUp) return false
+    }
     if (q && !(haystacks.get(x.id) || '').includes(q)) return false
     return true
   }, [currentUserId, haystacks, pinnedIds])
@@ -291,6 +297,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
     : filters.followUp === 'overdue' ? 'Follow-up overdue'
     : filters.followUp === 'today' ? 'Follow up today'
     : filters.followUp === 'upcoming' ? 'Follow-up upcoming'
+    : filters.followUp === 'due' ? 'Follow-ups due'
     : filters.statuses.length ? statusLabel(filters.statuses[0])
     : filters.priorities.length ? (priorityOf(filters.priorities[0])?.short || 'Priority')
     : filters.towns.length ? filters.towns[0]
@@ -440,6 +447,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
         setError={setError}
         onBack={closeDetail}
         goOrders={goOrders}
+        onMoveStage={onMoveStage}
       />
     )
   }
@@ -548,8 +556,8 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
             ))}
           </FilterGroup>
           <FilterGroup label="Follow-up">
-            {[['overdue', 'Overdue'], ['today', 'Due today'], ['upcoming', 'Upcoming']].map(([v, label]) => (
-              <FilterOption key={v} label={label} count={counts.followUp[v]}
+            {[['due', 'Due now'], ['overdue', 'Overdue'], ['today', 'Due today'], ['upcoming', 'Upcoming']].map(([v, label]) => (
+              <FilterOption key={v} label={label} count={v === 'due' ? counts.followUp.overdue + counts.followUp.today : counts.followUp[v]}
                 active={draft.followUp === v}
                 onClick={() => pickDraft({ followUp: draft.followUp === v ? '' : v })} />
             ))}
@@ -899,19 +907,20 @@ function StagePicker({ contact, onClose, onPick }) {
 }
 
 function BulkAssignBar({ count, totalShown, members, onSelectAll, onCancel, onAssign }) {
-  const [assignee, setAssignee] = useState('')
+  const [assignee, setAssignee] = useState('__pick')
   return (
     <div className="bulk-bar" role="region" aria-label="Bulk assign">
       <span className="bulk-count">{count} selected</span>
       <button className="btn ghost small" onClick={onSelectAll}>Select all {totalShown} shown</button>
       <select className="input bulk-select" value={assignee} aria-label="Assign selected contacts to"
         onChange={(e) => setAssignee(e.target.value)}>
+        <option value="__pick" disabled>Assign to…</option>
         <option value="">Unassigned</option>
         {members.filter((m) => m.authId).map((m) => (
           <option key={m.id} value={m.authId}>{m.name || m.email}</option>
         ))}
       </select>
-      <button className="btn primary small" disabled={!count} onClick={() => onAssign(assignee || null)}>
+      <button className="btn primary small" disabled={!count || assignee === '__pick'} onClick={() => onAssign(assignee || null)}>
         Assign
       </button>
       <button className="btn ghost small" onClick={onCancel}>Cancel</button>
@@ -989,7 +998,7 @@ function AddContactForm({ onSubmit, onCancel, busy, contacts = [], towns = [], m
   )
 }
 
-function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, error, act, patchOne, onMark, onUndo, patchContacts, refreshContacts, setError, onBack, goOrders }) {
+function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, error, act, patchOne, onMark, onUndo, patchContacts, refreshContacts, setError, onBack, goOrders, onMoveStage }) {
   const [notes, setNotes] = useState(contact.notes || '')
   const [notesSaved, setNotesSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -1107,12 +1116,22 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
         <div className="chips" style={{ marginBottom: 0 }}>
           {CONTACT_STATUSES.map((s) => (
             <button key={s.value} className={`chip${contact.status === s.value ? ' on' : ''}`} disabled={busy}
-              onClick={() => act(contact,
-                { status: s.value, lastTouch: new Date().toISOString().slice(0, 10) },
-                () => updateContact(contact.id, {
-                  status: s.value,
-                  lastTouch: new Date().toISOString().slice(0, 10)
-                }))}>
+              onClick={() => {
+                // Route through stage-move logic so the contacted
+                // stamp and claiming stay consistent. Emailed/called
+                // are flavours of Contacted: stamp first, then set.
+                if (s.value === 'emailed' || s.value === 'called') {
+                  if (!contact.contactedBy) onMoveStage(contact, 'contacted')
+                  act(contact,
+                    { status: s.value, lastTouch: new Date().toISOString().slice(0, 10) },
+                    () => updateContact(contact.id, {
+                      status: s.value,
+                      lastTouch: new Date().toISOString().slice(0, 10)
+                    }))
+                } else {
+                  onMoveStage(contact, s.value)
+                }
+              }}>
               {s.label}
             </button>
           ))}

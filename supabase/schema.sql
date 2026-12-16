@@ -183,10 +183,11 @@ stable
 security definer
 set search_path = public
 as $$
-  select role from public.members
-  where auth_id = auth.uid()
-     or lower(email) = lower(auth.email())
-  limit 1;
+  select coalesce(
+    (select role from public.members where auth_id = auth.uid() limit 1),
+    (select role from public.members
+      where lower(email) = lower(auth.email()) limit 1)
+  );
 $$;
 
 -- Sales price guard + updated_at stamp --------------------------------------
@@ -242,7 +243,7 @@ begin
   if tg_op = 'insert' then
     if new.status = 'picked_up' and new.stock_item_id is not null then
       update public.stock_items
-      set on_hand = greatest(0, on_hand - new.quantity)
+      set on_hand = on_hand - coalesce(new.quantity, 0)
       where id = new.stock_item_id;
     end if;
     return new;
@@ -254,7 +255,7 @@ begin
       or new.stock_item_id is distinct from old.stock_item_id
       or new.quantity is distinct from old.quantity) then
     update public.stock_items
-    set on_hand = on_hand + old.quantity
+    set on_hand = on_hand + coalesce(old.quantity, 0)
     where id = old.stock_item_id;
   end if;
 
@@ -264,7 +265,7 @@ begin
       or new.stock_item_id is distinct from old.stock_item_id
       or new.quantity is distinct from old.quantity) then
     update public.stock_items
-    set on_hand = greatest(0, on_hand - new.quantity)
+    set on_hand = on_hand - coalesce(new.quantity, 0)
     where id = new.stock_item_id;
   end if;
 

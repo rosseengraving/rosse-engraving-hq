@@ -16,7 +16,7 @@ const dateTime = (iso) => {
   })
 }
 
-export default function People({ members, role, refresh, currentEmail, highlightRequestId }) {
+export default function People({ members, role, refresh, currentEmail, currentUserId, highlightRequestId }) {
   const owner = canManagePeople(role)
   const [showForm, setShowForm] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -115,7 +115,7 @@ export default function People({ members, role, refresh, currentEmail, highlight
       {members.length === 0 ? (
         <p className="empty">No team members listed yet.</p>
       ) : (
-        members.map((m) => (
+        (role === 'sales' ? members.filter((m) => m.authId && m.authId === currentUserId) : members).map((m) => (
           <div className="card" key={m.id}>
             <div className="row-top">
               <span className="name" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -125,7 +125,7 @@ export default function People({ members, role, refresh, currentEmail, highlight
               <span className="pill">{roleLabel(m.role)}</span>
             </div>
             <div className="row-sub">{m.email}</div>
-            {m.email.toLowerCase() === (currentEmail || '').toLowerCase() && (
+            {m.authId && m.authId === currentUserId && (
               <div className="row-sub" style={{ color: 'var(--accent)' }}>This is you</div>
             )}
             {owner && (
@@ -147,7 +147,7 @@ export default function People({ members, role, refresh, currentEmail, highlight
                 </div>
               </div>
             )}
-            {owner && m.email.toLowerCase() !== (currentEmail || '').toLowerCase() && (
+            {owner && !(m.authId && m.authId === currentUserId) && (
               <div style={{ marginTop: 12 }}>
                 {confirmId === m.id ? (
                   <div className="btnrow">

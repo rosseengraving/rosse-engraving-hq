@@ -29,7 +29,10 @@ export const currentEdmontonMonth = () => edmontonMonth(new Date().toISOString()
 // Short readable date, e.g. "Dec 9, 2026".
 export const shortDate = (iso) => {
   if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('en-CA', {
+  // Date-only values (due dates) are calendar dates, not instants:
+  // pin to midday UTC so Edmonton rendering shows the same day.
+  const value = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso + 'T12:00:00Z' : iso
+  return new Date(value).toLocaleDateString('en-CA', {
     timeZone: 'America/Edmonton',
     month: 'short',
     day: 'numeric',

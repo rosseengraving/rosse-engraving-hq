@@ -6,7 +6,7 @@ import { BUSINESS, APP_VERSION } from '../lib/config'
 export default function Settings({ member, user, role, installed, onOpen, onSignOut }) {
   const rows = [
     {
-      id: 'people', label: 'Team and invites',
+      id: 'people', label: role === 'owner' ? 'Team and invites' : 'Team',
       desc: role === 'owner'
         ? 'Who is on the team, invites, and access requests.'
         : 'Who is on the team and what each role can do.'
@@ -39,7 +39,7 @@ export default function Settings({ member, user, role, installed, onOpen, onSign
         <p className="row-sub" style={{ marginBottom: 0 }}>
           {role === 'sales'
             ? 'You see your own orders and follow-ups. Stock and prices are shared with the team.'
-            : 'You see every order, contact, and stock line.'}
+            : 'You see every order, contact, and stock item.'}
         </p>
       </div>
 

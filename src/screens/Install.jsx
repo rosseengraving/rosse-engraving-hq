@@ -69,7 +69,7 @@ export default function Install({ install, onBack }) {
         <h1>Install this app</h1>
         <p>
           Installing puts Rosse HQ on your home screen or desktop, like a normal
-          app. It opens fast and works even with a bad connection. It is free,
+          app. Install once — updates load on their own after that, no reinstalling. You still need a connection to load or change orders, contacts, and stock. It is free,
           takes less than a minute, and does not change anything about your account.
         </p>
       </div>

@@ -678,3 +678,18 @@ button, a.btn { touch-action: manipulation; -webkit-tap-highlight-color: transpa
   .attention-row, .tile { transition: none; }
   .attention-row:active, .tile:active { transform: none; }
 }
+
+
+/* Phone header: brand must not truncate, Sign out must not wrap. */
+@media (max-width: 560px) {
+  .topbar { gap: 8px; padding: 12px 12px 6px; }
+  .topbar .brand { gap: 8px; }
+  .topbar .brand img { width: 34px; height: 34px; }
+  .topbar .brand h1 { font-size: 15px; letter-spacing: 0.02em; }
+  .userchip { max-width: 42%; font-size: 12px; }
+  .userchip .btn { white-space: nowrap; flex: none; }
+}
+@media (max-width: 400px) {
+  .userchip span { display: none; }
+  .userchip { max-width: none; }
+}

@@ -74,12 +74,6 @@ export default defineConfig({
               // Revalidate every navigation instead.
               fetchOptions: { cache: 'no-cache' }
             }
-          },
-          {
-            // Supabase API calls: network first, fall back to cache when offline.
-            urlPattern: ({ url }) => url.hostname.endsWith('.supabase.co'),
-            handler: 'NetworkFirst',
-            options: { cacheName: 'supabase-api', networkTimeoutSeconds: 10 }
           }
         ]
       }

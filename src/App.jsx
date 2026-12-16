@@ -30,7 +30,8 @@ const hashParam = (name) => {
   if (typeof window === 'undefined') return null
   const hash = window.location.hash || ''
   const match = hash.match(new RegExp(`(?:[?&#])${name}=([^&#]*)`))
-  return match ? decodeURIComponent(match[1]) : null
+  if (!match) return null
+  try { return decodeURIComponent(match[1]) } catch { return match[1] }
 }
 
 // Bottom bar: five clear destinations for the owner, four for Sales
@@ -103,6 +104,7 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [roleWarning, setRoleWarning] = useState(false)
+  const [memberChecked, setMemberChecked] = useState(false)
   const [showInstall, setShowInstall] = useState(false) // install help before sign-in
   const [showHelp, setShowHelp] = useState(false) // Ask Knox help before sign-in
   // Set up your account (invite flow): shown when a signed-in person has
@@ -119,6 +121,8 @@ export default function App() {
   const [contactsPreset, setContactsPreset] = useState('')
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine)
   const lastActivityRef = useRef(Date.now())
+  const lastUserIdRef = useRef(null)
+  const dataGenRef = useRef(0)
   const install = useInstallPrompt()
 
   // Offline banner: say so plainly instead of spinning or erroring.
@@ -150,19 +154,25 @@ export default function App() {
   }, [tab])
 
   const refresh = useCallback(async () => {
+    const gen = ++dataGenRef.current
     setLoading(true)
     setError('')
     try {
       const [o, s, m, c, p] = await Promise.all([listOrders(), listStock(), listMembers(), listContacts().catch(() => []), listCommissionPayouts().catch(() => [])])
+      // A slow refresh from a previous sign-in must never repopulate
+      // the screen after sign-out or a different user signing in.
+      if (gen !== dataGenRef.current) return
       setOrders(o)
       setStock(s)
       setMembers(m)
       setContacts(c)
       setPayouts(p)
     } catch (e) {
-      setError(e.message || 'Could not load data. Check your connection and try again.')
+      if (gen === dataGenRef.current) {
+        setError(e.message || 'Could not load data. Check your connection and try again.')
+      }
     } finally {
-      setLoading(false)
+      if (gen === dataGenRef.current) setLoading(false)
     }
   }, [])
 
@@ -190,6 +200,7 @@ export default function App() {
         new Promise((resolve) => setTimeout(() => resolve({ data: { session: null }, timedOut: true }), SESSION_TIMEOUT_MS))
       ])
       const sessionUser = data?.session?.user || null
+      if (sessionUser && sessionUser.id !== lastUserIdRef.current) setMemberChecked(false)
       setUser(sessionUser)
       if (sessionUser?.email) {
         try {
@@ -232,6 +243,7 @@ export default function App() {
       setNeedsSetup(false)
     } finally {
       setAuthChecked(true)
+      setMemberChecked(true)
     }
   }, [refresh])
 
@@ -250,8 +262,16 @@ export default function App() {
     loadSession()
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       const u = session?.user || null
+      // Different person on a shared device: never show the previous
+      // person's orders while the new session loads.
+      if (u && lastUserIdRef.current && u.id !== lastUserIdRef.current) {
+        setMember(null); setOrders([]); setStock([]); setMembers([])
+        setContacts([]); setPayouts([])
+      }
+      lastUserIdRef.current = u?.id || null
       setUser(u)
       if (!u) {
+        dataGenRef.current += 1
         setMember(null)
         setOrders([])
         setStock([])
@@ -266,6 +286,7 @@ export default function App() {
   }, [loadSession])
 
   const signOut = async () => {
+    dataGenRef.current += 1
     await supabase.auth.signOut()
     // Clear any cached Supabase API responses so business data does not
     // linger in Cache Storage after sign-out (e.g. on a shared device).
@@ -276,12 +297,26 @@ export default function App() {
     }
     setUser(null)
     setMember(null)
+    setOrders([])
+    setStock([])
+    setMembers([])
     setContacts([])
     setPayouts([])
+    setError('')
+    setOrdersPreset('')
+    setContactsPreset('')
     setNeedsSetup(false)
     setHighlightRequestId(null)
     setIdleLeft(null)
-    try { window.localStorage.removeItem('hq-last-activity') } catch { /* ignore */ }
+    try {
+      // Drafts and remembered filters belong to the person signing
+      // out; the next person on this device starts clean.
+      for (const k of ['hq-last-activity', 'hq-order-draft', 'hq-contact-draft',
+        'hq-open-add', 'hq-contacts-filters', 'hq-orders-quick',
+        'hq-orders-status', 'hq-orders-sort', 'hq-tab']) {
+        window.localStorage.removeItem(k)
+      }
+    } catch { /* ignore */ }
     setTab('today')
   }
 
@@ -433,7 +468,7 @@ export default function App() {
             <div className="main" style={{ paddingTop: 0 }}>
               <p className="center">
                 <button className="btn ghost" onClick={() => setShowHelp(true)}>
-                  Need help? Ask Knox
+                  Need help?
                 </button>
               </p>
             </div>
@@ -443,7 +478,10 @@ export default function App() {
     )
   }
 
-  const visibleTabs = role === 'sales' ? SALES_TABS : OWNER_TABS
+  const visibleTabs = role === 'sales' ? SALES_TABS : role ? OWNER_TABS : []
+  // Prices is a bottom tab for owner/co-owner but lives under More
+  // for Sales, so Sales gets the back button and lit More there.
+  const moreScreens = role === 'sales' ? [...MORE_SCREENS, 'prices'] : MORE_SCREENS
   const overdueCount = orders.filter((o) =>
     o.dueDate && o.status !== 'picked_up' && o.status !== 'cancelled' &&
     new Date(o.dueDate + 'T23:59:59') < new Date()).length
@@ -472,6 +510,49 @@ export default function App() {
         </header>
         <main className="main">
           <Setup user={user} onSignedIn={loadSession} />
+        </main>
+      </div>
+    )
+  }
+
+  // Signed in, member lookup still running: show loading, never the
+  // app shell with an unknown role.
+  if (user && !memberChecked) {
+    return (
+      <div className="app">
+        <main className="main"><SkeletonCards label="Loading Rosse Engraving HQ" /></main>
+      </div>
+    )
+  }
+
+  // Signed in but not on the team: no navigation, no data, one
+  // plain explanation. Never the owner screens.
+  if (user && !role && roleWarning) {
+    return (
+      <div className="app">
+        <header className="topbar">
+          <div className="brand">
+            <img src="./icons/icon-192.png" alt="Rosse Engraving logo" />
+            <h1>Rosse Engraving HQ</h1>
+          </div>
+          <div className="userchip">
+            <span>{user.email}</span>
+            <button className="btn small ghost" onClick={signOut} style={{ minHeight: 44 }}>Sign out</button>
+          </div>
+        </header>
+        <main className="main">
+          <div className="screen-head">
+            <h1>Not on the team yet</h1>
+            <p>Signed in as {user.email}, but that email is not on the team list yet.</p>
+          </div>
+          <div className="card">
+            <p style={{ marginBottom: 0 }}>
+              You cannot see orders or contacts until Landon adds you.
+              If you were invited, open the invite email from hq@rosseengraving.ca
+              and finish setting up from that link. Check spam or junk if you
+              do not see it.
+            </p>
+          </div>
         </main>
       </div>
     )
@@ -510,7 +591,7 @@ export default function App() {
         )}
         {loading && orders.length === 0 && !error && <SkeletonCards label="Loading orders" />}
 
-        {MORE_SCREENS.includes(effectiveTab) && (
+        {moreScreens.includes(effectiveTab) && (
           <p style={{ margin: '8px 0 0' }}>
             <button className="btn small ghost" onClick={() => setTab('more')} style={{ minHeight: 44 }}>‹ More</button>
           </p>
@@ -521,10 +602,10 @@ export default function App() {
         {effectiveTab === 'pipeline' && <Pipeline orders={orders} stock={stock} members={members} role={role} refresh={refresh} preset={ordersPreset} clearPreset={() => setOrdersPreset('')} />}
         {effectiveTab === 'stock' && <Stock stock={stock} role={role} refresh={refresh} />}
         {effectiveTab === 'check' && <Turnaround stock={stock} orders={orders} role={role} />}
-        {effectiveTab === 'prices' && <Prices />}
+        {effectiveTab === 'prices' && <Prices role={role} />}
         {effectiveTab === 'review' && <Review orders={orders} members={members} role={role} currentUserId={user.id} payouts={payouts} refreshPayouts={refreshPayouts} contacts={contacts} stock={stock} />}
         {effectiveTab === 'contacts' && <Contacts contacts={contacts} members={members} role={role} currentUserId={user.id} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} preset={contactsPreset} clearPreset={() => setContactsPreset('')} />}
-        {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} highlightRequestId={highlightRequestId} />}
+        {effectiveTab === 'people' && <People members={members} role={role} refresh={refresh} currentEmail={user.email} currentUserId={user.id} highlightRequestId={highlightRequestId} />}
         {effectiveTab === 'help' && <Help />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('more')} />}
         {effectiveTab === 'settings' && <Settings member={member} user={user} role={role} installed={install.installed} onOpen={setTab} onSignOut={signOut} />}
@@ -535,7 +616,7 @@ export default function App() {
         {visibleTabs.map((t) => (
           <button
             key={t.id}
-            className={(effectiveTab === t.id || (t.id === 'more' && MORE_SCREENS.includes(effectiveTab))) ? 'on' : ''}
+            className={(effectiveTab === t.id || (t.id === 'more' && moreScreens.includes(effectiveTab))) ? 'on' : ''}
             onClick={() => setTab(t.id)}
             aria-current={effectiveTab === t.id ? 'page' : undefined}
           >

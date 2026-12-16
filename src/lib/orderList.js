@@ -5,13 +5,15 @@ export const QUICK_FILTERS = [
   { id: 'open', label: 'Open' },
   { id: 'overdue', label: 'Overdue' },
   { id: 'owing', label: 'Balance owing' },
-  { id: 'unpriced', label: 'Not priced' }
+  { id: 'unpriced', label: 'Not priced' },
+  { id: 'due-today', label: 'Due today' },
+  { id: 'due-3', label: 'Due in 3 days' }
 ]
 
 export const ORDER_SORTS = [
   { id: 'newest', label: 'Newest first' },
   { id: 'due', label: 'Due soonest' },
-  { id: 'owing', label: 'Balance owing' },
+  { id: 'owing', label: 'Largest balance first' },
   { id: 'customer', label: 'Customer A–Z' }
 ]
 
@@ -19,12 +21,22 @@ const isOpen = (o) => o.status !== 'picked_up' && o.status !== 'cancelled'
 const isOverdue = (o, now = Date.now()) =>
   isOpen(o) && o.dueDate && new Date(o.dueDate + 'T23:59:59').getTime() < now
 
-export function quickFilterMatch(order, quickId, now = Date.now()) {
+const edmontonToday = () =>
+  new Date().toLocaleDateString('en-CA', { timeZone: 'America/Edmonton' })
+const addDays = (dateStr, days) => {
+  const d = new Date(dateStr + 'T12:00:00Z')
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+export function quickFilterMatch(order, quickId, now = Date.now(), today = edmontonToday()) {
   switch (quickId) {
     case 'open': return isOpen(order)
     case 'overdue': return isOverdue(order, now)
     case 'owing': return isOpen(order) && order.status !== 'quote' && (order.balanceCad || 0) > 0
     case 'unpriced': return isOpen(order) && order.totalCad === null
+    case 'due-today': return isOpen(order) && order.dueDate === today
+    case 'due-3': return isOpen(order) && order.dueDate > today && order.dueDate <= addDays(today, 3)
     default: return true
   }
 }

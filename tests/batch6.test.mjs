@@ -5,8 +5,8 @@ import { ordersCsv, contactsCsv, backupJson, toCsv } from '../src/lib/exportData
 
 let n = 0; const ok = (c, m) => { assert(c, m); n++ }
 
-// Quote: Monarch case 200 cards $2, manual discount to 323 => 19.25%
-let q = buildQuote({ productId: 'metal_card', quantity: 200, extraDiscountPct: 19.25 })
+// Quote: 200 cards $2 with 5% bulk = $380; Monarch honour $323 = extra 15%
+let q = buildQuote({ productId: 'metal_card', quantity: 200, extraDiscountPct: 15 })
 ok(q.subtotal === 400 && q.total === 323, 'monarch 323')
 // Business tumblers 25 detailed front/back: 45+24*30=765, +125+175=1065, 5% off = 1011.75
 q = buildQuote({ productId: 'tumbler_business', quantity: 25, detailed: true, frontBack: true })
@@ -24,7 +24,8 @@ ok(q.total === 237.5, 'coaster sets')
 ok(buildQuote({ productId: 'keychain', quantity: 25 }).total === 237.5, 'keychain 25')
 ok(buildQuote({ productId: 'pet_tag', quantity: 3 }).total === 45, 'pet tags')
 ok(buildQuote({ productId: 'metal_card', quantity: 0 }).quantity === 1, 'qty floor')
-ok(quoteText(buildQuote({ productId: 'metal_card', quantity: 200, extraDiscountPct: 5 })).includes('Total: $380.00'), 'quote text 380')
+ok(quoteText(buildQuote({ productId: 'metal_card', quantity: 200 })).includes('Total: $380.00'), 'quote text 380')
+ok(buildQuote({ productId: 'tumbler_business', quantity: 10, reorder: true }).subtotal === 300, 'reorder 30/cup')
 
 // Order list
 const now = new Date('2026-12-14T12:00:00').getTime()

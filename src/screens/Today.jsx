@@ -15,8 +15,8 @@ export default function Today({ orders, contacts, stock, member, role, onOpen })
 
   const tiles = [
     { label: 'Open orders', value: s.openCount, target: 'pipeline', preset: 'open' },
-    { label: 'In production', value: s.inProductionCount, target: 'pipeline', preset: '' },
-    { label: 'Due in 3 days', value: s.dueSoonCount, target: 'pipeline', preset: 'open' },
+    { label: 'In production', value: s.inProductionCount, target: 'pipeline', preset: 'status:in_production' },
+    { label: 'Due in 3 days', value: s.dueSoonCount, target: 'pipeline', preset: 'due-3' },
     { label: 'Balance owing', value: money(s.balanceOwing), target: 'pipeline', preset: 'owing' }
   ]
 
@@ -71,7 +71,7 @@ export default function Today({ orders, contacts, stock, member, role, onOpen })
       <div className="quick-grid">
         <button type="button" className="btn primary" onClick={() => onOpen('pipeline', 'add')}>+ Add order</button>
         <button type="button" className="btn" onClick={() => onOpen('prices')}>Quote a job</button>
-        <button type="button" className="btn" onClick={() => onOpen('contacts')}>Call list</button>
+        <button type="button" className="btn" onClick={() => onOpen('contacts', 'calllist')}>Call list</button>
         <button type="button" className="btn" onClick={() => onOpen('stock')}>Check stock</button>
       </div>
     </div>
