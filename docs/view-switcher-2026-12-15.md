@@ -48,3 +48,42 @@ Version bumped to 1.2.0.
 - Unit tests: batch6 25/25, commission, today — all pass.
 - Fixtures cleaned; counts back to 2 members, 23 orders,
   638 contacts, 14 stock items.
+
+## Update Dec 16, 2026 — preview fully usable, changes don't save
+
+Landon: the read-only preview looked broken ("they cant make a
+order or anything"). Preview is now fully usable with no saving:
+
+- Every control that role has is visible and works: add/edit
+  orders, payments, steps, notes, contact marking/moving/taking/
+  assigning/adding, stock counts, quote calculator.
+- Writes run against an in-memory sandbox in `src/lib/data.js`
+  seeded from the real data. Supabase is never touched; banner
+  reads "Preview — changes don't save."
+- Switching Co-owner ↔ Sales reseeds clean. Exit preview drops
+  the copy, clears half-typed drafts, and reloads real data.
+- Passkey controls stay hidden in preview (they act on the
+  signed-in owner's real account).
+- Version 1.3.0.
+
+Same push — contacts assignment (Landon, Dec 16):
+
+- Owner/co-owner assign or reassign a contact from its detail
+  ("Assign to") or in bulk (Select on the list, then Assign).
+- Sales tap "Take customer" on an unassigned contact (row or
+  detail) to make it theirs; "Give back to unassigned" releases
+  it. No taking do-not-call, reserved, or another rep's customer
+  — owner reassigns. RLS already enforced this; no schema change.
+- Sales add contacts (+ Add contact), auto-assigned to
+  themselves, with a duplicate warning by business+town, phone
+  number, or person+business before saving.
+- Assigned rep name and colour show on the row and detail.
+- All of it works in preview locally and does not save.
+
+Verification: `stress-preview-usable.cjs` 27/27 (owner PC preview
+add order / take / add contact all vanish on exit; co-owner stock
+controls present; owner single + bulk assign/unassign; Sales phone
+take, no-steal, no DNC take, add contact auto-assigned, duplicate
+phone warning). Unit tests batch6 25/25, today, commission pass.
+Fixtures cleaned: 2 members (Landon + Wade), 23 orders,
+638 contacts, 14 stock items; Wade's 10 assigned contacts intact.

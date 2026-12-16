@@ -16,7 +16,7 @@ const dateTime = (iso) => {
   })
 }
 
-export default function People({ members, role, refresh, currentEmail, currentUserId, highlightRequestId, readOnly = false }) {
+export default function People({ members, role, refresh, currentEmail, currentUserId, highlightRequestId, previewing = false }) {
   const owner = canManagePeople(role)
   const [showForm, setShowForm] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -49,7 +49,6 @@ export default function People({ members, role, refresh, currentEmail, currentUs
   useEffect(() => { if (highlightRequestId) loadRequests() }, [highlightRequestId])
 
   const run = async (fn) => {
-    if (readOnly) return
     setBusy(true)
     setError('')
     try {
@@ -200,7 +199,7 @@ export default function People({ members, role, refresh, currentEmail, currentUs
         </div>
       )}
 
-      <PasskeySecurity />
+      {!previewing && <PasskeySecurity />}
     </div>
   )
 }

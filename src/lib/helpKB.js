@@ -52,9 +52,10 @@ export const HELP_ENTRIES = [
       'Tap More at the bottom, then Settings.',
       'Under "View as", tap Co-owner or Sales for the person you want to check.',
       'You land on their Today screen, with their orders, contacts, and menus. A banner at the top says you are previewing, and you can switch between Co-owner and Sales right from the banner.',
+      'Everything works in preview — add an order, mark a contact, change stock — exactly as it would for them.',
       'Tap "Exit preview" in the banner to go back to your own view.'
     ],
-    note: 'Preview is read-only. Nothing can be added, changed, or deleted while previewing, and the Sales person is not signed in or notified.'
+    note: 'Changes in preview do not save. Anything you add or change while previewing is thrown away when you exit, and the Sales person is not signed in or notified.'
   },
   {
     id: 'quote-calculator',
@@ -111,7 +112,9 @@ export const HELP_ENTRIES = [
       'Pipeline view shows the same contacts as stage columns: Not contacted, Contacted, Replied, Quoted, Customer. Tap Move on a card to change its stage.',
       'After you contact them, tap "Mark contacted". Everyone on the team sees your name and the date on that contact, so nobody calls twice.',
       'Tapped it by mistake? Tap "Undo contacted".',
-      'To add a business, tap "+ Add contact". Type the town if it is not listed. Sales contacts you add are assigned to you.',
+      'To add a business, tap "+ Add contact". Type the town if it is not listed. Sales contacts you add are assigned to you. If the business, phone number, or person is already in contacts, the app warns you before saving a duplicate.',
+      'Sales: tap "Take customer" on an unassigned contact to make it yours. You cannot take a do-not-call, a reserved contact, or another rep\'s customer — Landon reassigns those.',
+      'Owner and co-owner: open a contact and use "Assign to" to give it to a rep or move it, or tap Select on the list to assign several at once. The rep\'s name and colour show on the contact.',
       'Need to call back later? Open the contact and set a follow-up date under Follow up. Overdue and due-today follow-ups are under Filter, with a count on the Contacts tab.',
       'A contact marked "Reserved for" someone is held for a person who has not joined the app yet. It becomes theirs when they finish setup.'
     ],

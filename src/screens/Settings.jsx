@@ -61,7 +61,7 @@ export default function Settings({ member, user, role, installed, onOpen, onSign
                 <span className="more-row-label">Co-owner{previewRole === 'co_owner' ? ' (current)' : ''}</span>
                 <span className="more-row-desc">
                   Everything except managing people and marking commission paid.
-                  Read-only preview; nothing can be changed.
+                  Fully usable preview; changes don't save.
                 </span>
               </span>
               <span className="more-row-arrow" aria-hidden="true">›</span>
@@ -77,7 +77,7 @@ export default function Settings({ member, user, role, installed, onOpen, onSign
                   </span>
                   <span className="more-row-desc">
                     Their orders, contacts, and menus, exactly as they see them.
-                    Read-only preview; nothing can be changed.
+                    Fully usable preview; changes don't save.
                   </span>
                 </span>
                 <span className="more-row-arrow" aria-hidden="true">›</span>

@@ -17,4 +17,4 @@ export const COMMISSION = {
 }
 
 // Shown in Settings so anyone can say which version they are on.
-export const APP_VERSION = '1.2.0'
+export const APP_VERSION = '1.3.0'

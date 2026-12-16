@@ -55,6 +55,55 @@ async function fetchAll(build) {
 // escape them for an exact case-insensitive match.
 const ilikeExact = (value) => String(value).replace(/[\\%_]/g, '\\$&')
 
+// ---------- preview sandbox (owner View as Co-owner / Sales) ----------
+//
+// Landon, Dec 16 2026: the read-only preview looked broken ("they
+// cant make a order or anything"). Preview is now fully usable —
+// every control that role has works — but nothing saves. While a
+// sandbox is active, every list* read and every write below runs
+// against an in-memory copy seeded from the real data; Supabase is
+// never touched. Exiting preview drops the copy and reloads the
+// real data unchanged. Auth and RLS never change; this is not
+// impersonation, the previewed person is not signed in or notified.
+
+let previewSandbox = null
+let previewSeq = 0
+
+export function setPreviewSandbox(snapshot) {
+  previewSandbox = snapshot
+    ? {
+        orders: structuredClone(snapshot.orders || []),
+        contacts: structuredClone(snapshot.contacts || []),
+        stock: structuredClone(snapshot.stock || []),
+        members: structuredClone(snapshot.members || []),
+        payouts: structuredClone(snapshot.payouts || []),
+        accessRequests: null, // loaded lazily on first People visit
+        actorAuthId: snapshot.actorAuthId || null,
+        actorName: snapshot.actorName || null,
+        actorColor: snapshot.actorColor || null
+      }
+    : null
+}
+
+export const previewSandboxActive = () => Boolean(previewSandbox)
+
+const previewId = () => `preview-${++previewSeq}`
+const clone = (value) => structuredClone(value)
+
+// Keep an order's paid/balance figures honest after local edits.
+const recalcOrder = (order) => {
+  const paid = (order.payments || []).reduce((sum, p) => sum + Number(p.amountCad || 0), 0)
+  order.amountPaidCad = paid
+  order.balanceCad = order.totalCad === null || order.totalCad === undefined
+    ? null
+    : Math.max(0, Number(order.totalCad) - paid)
+  order.updatedAt = new Date().toISOString()
+  return order
+}
+
+const sandboxOrder = (id) => previewSandbox.orders.find((o) => String(o.id) === String(id))
+const sandboxContact = (id) => previewSandbox.contacts.find((x) => String(x.id) === String(id))
+
 // ---------- mapping ----------
 
 const mapOrder = (row, payments = [], steps = []) => {
@@ -143,6 +192,7 @@ export async function getMemberByAuthId(authId) {
 }
 
 export async function listMembers() {
+  if (previewSandbox) return clone(previewSandbox.members)
   const data = await fetchAll(() => supabase
     .from('members')
     .select('*')
@@ -151,6 +201,11 @@ export async function listMembers() {
 }
 
 export async function addMember({ email, name, role }) {
+  if (previewSandbox) {
+    const member = { id: previewId(), email: email.trim(), username: null, authId: null, name: name.trim(), role, color: null }
+    previewSandbox.members.push(member)
+    return clone(member)
+  }
   const { data, error } = await supabase
     .from('members')
     .insert({ email: email.trim(), name: name.trim(), role })
@@ -162,11 +217,20 @@ export async function addMember({ email, name, role }) {
 
 // Owner only (RLS: members_owner_all). Assign a person's colour.
 export async function setMemberColor(id, color) {
+  if (previewSandbox) {
+    const m = previewSandbox.members.find((x) => String(x.id) === String(id))
+    if (m) m.color = color
+    return
+  }
   const { error } = await supabase.from('members').update({ color }).eq('id', id)
   if (error) throw error
 }
 
 export async function removeMember(id) {
+  if (previewSandbox) {
+    previewSandbox.members = previewSandbox.members.filter((x) => String(x.id) !== String(id))
+    return
+  }
   const { error } = await supabase.from('members').delete().eq('id', id)
   if (error) throw error
 }
@@ -252,6 +316,18 @@ export async function requestAccess({ name, email, requestedRole }) {
 }
 
 export async function listAccessRequests() {
+  if (previewSandbox) {
+    // First People visit in preview: seed from the real list (a read
+    // only), then every change stays in the sandbox copy.
+    if (!previewSandbox.accessRequests) {
+      const data = await fetchAll(() => supabase
+        .from('access_requests')
+        .select('*')
+        .order('requested_at', { ascending: false }))
+      previewSandbox.accessRequests = data.map(mapAccessRequest)
+    }
+    return clone(previewSandbox.accessRequests)
+  }
   const data = await fetchAll(() => supabase
     .from('access_requests')
     .select('*')
@@ -286,6 +362,21 @@ export async function invitePerson({ name, email, role }) {
   const finalRole = ['owner', 'co_owner', 'sales'].includes(role) ? role : 'sales'
   if (!cleanName) throw new Error('Enter their name.')
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) throw new Error('Enter a valid email address.')
+  if (previewSandbox) {
+    if (!previewSandbox.accessRequests) previewSandbox.accessRequests = []
+    if (previewSandbox.accessRequests.some((r) => r.email === cleanEmail && ['pending', 'approved'].includes(r.status)))
+      throw new Error('That email already has a live invite or access request. It is listed above.')
+    const request = {
+      id: previewId(), name: cleanName, email: cleanEmail, requestedRole: finalRole,
+      approvedRole: finalRole, status: 'approved',
+      requestedAt: new Date().toISOString(), decidedAt: new Date().toISOString(),
+      inviteSentAt: new Date().toISOString(), completedAt: null
+    }
+    previewSandbox.accessRequests.unshift(request)
+    // No email is sent in preview; the banner already says changes
+    // do not save.
+    return { ...clone(request), emailSent: true, setupLink: '' }
+  }
   const { data, error } = await supabase
     .from('access_requests')
     .insert({ name: cleanName, email: cleanEmail, requested_role: finalRole })
@@ -304,6 +395,14 @@ export async function invitePerson({ name, email, role }) {
 // { emailSent, setupLink } — setupLink is set when the invite email
 // could not be sent and the owner needs to pass the link on himself.
 export async function approveAccessRequest(requestId, role) {
+  if (previewSandbox) {
+    const r = (previewSandbox.accessRequests || []).find((x) => String(x.id) === String(requestId))
+    if (r) {
+      r.status = 'approved'; r.approvedRole = role
+      r.decidedAt = new Date().toISOString(); r.inviteSentAt = new Date().toISOString()
+    }
+    return { emailSent: true, setupLink: '' }
+  }
   const result = await invokeAccessFunction({ action: 'approve', requestId, role })
   if (result?.error) throw new Error(result.error)
   return result
@@ -312,6 +411,7 @@ export async function approveAccessRequest(requestId, role) {
 // Owner only. Fresh setup link for an invite already sent, for when the
 // first link expired or never arrived. No email is sent.
 export async function getSetupLink(requestId) {
+  if (previewSandbox) return 'Preview — no real setup link is created here.'
   const result = await invokeAccessFunction({ action: 'link', requestId })
   if (result?.error) throw new Error(result.error)
   if (!result?.setupLink) throw new Error('Could not create a setup link. Try again.')
@@ -322,6 +422,11 @@ export async function getSetupLink(requestId) {
 // marked declined, so the setup link can no longer finish setup (the
 // Edge Function only completes approved requests). No email is sent.
 export async function cancelInvite(id) {
+  if (previewSandbox) {
+    const r = (previewSandbox.accessRequests || []).find((x) => String(x.id) === String(id))
+    if (r && r.status === 'approved') { r.status = 'declined'; r.decidedAt = new Date().toISOString() }
+    return
+  }
   const { error } = await supabase
     .from('access_requests')
     .update({ status: 'declined', decided_at: new Date().toISOString() })
@@ -332,6 +437,11 @@ export async function cancelInvite(id) {
 
 // Owner only. No email is sent — the requester simply never gets a setup link.
 export async function declineAccessRequest(id) {
+  if (previewSandbox) {
+    const r = (previewSandbox.accessRequests || []).find((x) => String(x.id) === String(id))
+    if (r && r.status === 'pending') { r.status = 'declined'; r.decidedAt = new Date().toISOString() }
+    return
+  }
   const { error } = await supabase
     .from('access_requests')
     .update({ status: 'declined', decided_at: new Date().toISOString() })
@@ -355,6 +465,7 @@ export async function completeAccessSetup(username) {
 // ---------- orders ----------
 
 export async function listOrders() {
+  if (previewSandbox) return clone(previewSandbox.orders)
   const [orders, payments, steps] = await Promise.all([
     fetchAll(() => supabase.from('orders').select('*')
       .order('created_at', { ascending: false }).order('id', { ascending: false })),
@@ -376,6 +487,28 @@ export async function createOrder({ customerName, itemDescription, stockItemId, 
   if (!(Number.isInteger(Number(quantity)) && Number(quantity) >= 1)) throw new Error('Quantity must be a whole number, at least 1.')
   if (totalCad !== '' && totalCad !== null && totalCad !== undefined && Number(totalCad) < 0)
     throw new Error('Total cannot be less than $0.')
+  if (previewSandbox) {
+    const order = recalcOrder({
+      id: previewId(),
+      // Attributed to the previewed person, so a Sales preview shows
+      // the new order in their list exactly as the real thing would.
+      createdBy: previewSandbox.actorAuthId,
+      customerName: customerName.trim(),
+      itemDescription: itemDescription.trim(),
+      stockItemId: stockItemId ? Number(stockItemId) : null,
+      quantity: Number(quantity),
+      totalCad: totalCad === '' || totalCad === null || totalCad === undefined ? null : Number(totalCad),
+      status: 'quote',
+      dueDate: dueDate || null,
+      notes: notes ? notes.trim() : '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      payments: [],
+      steps: []
+    })
+    previewSandbox.orders.unshift(order)
+    return clone(order)
+  }
   // Per-user isolation: attribute the order to the signed-in user.
   // The RLS INSERT policy requires created_by = auth.uid(), and the
   // column DEFAULT auth.uid() fills it in if this is ever omitted,
@@ -422,6 +555,19 @@ export async function updateOrder(id, fields) {
   if (fields.status !== undefined) patch.status = fields.status
   if (fields.dueDate !== undefined) patch.due_date = fields.dueDate || null
   if (fields.notes !== undefined) patch.notes = fields.notes ? fields.notes.trim() : ''
+  if (previewSandbox) {
+    const order = sandboxOrder(id)
+    if (!order) throw new Error('Order not found.')
+    if (patch.customer_name !== undefined) order.customerName = patch.customer_name
+    if (patch.item_description !== undefined) order.itemDescription = patch.item_description
+    if (patch.stock_item_id !== undefined) order.stockItemId = patch.stock_item_id
+    if (patch.quantity !== undefined) order.quantity = patch.quantity
+    if (patch.total_cad !== undefined) order.totalCad = patch.total_cad
+    if (patch.status !== undefined) order.status = patch.status
+    if (patch.due_date !== undefined) order.dueDate = patch.due_date
+    if (patch.notes !== undefined) order.notes = patch.notes
+    return clone(recalcOrder(order))
+  }
   const { data, error } = await supabase
     .from('orders')
     .update(patch)
@@ -433,6 +579,10 @@ export async function updateOrder(id, fields) {
 }
 
 export async function deleteOrder(id) {
+  if (previewSandbox) {
+    previewSandbox.orders = previewSandbox.orders.filter((o) => String(o.id) !== String(id))
+    return
+  }
   const { error } = await supabase.from('orders').delete().eq('id', id)
   if (error) throw error
 }
@@ -441,6 +591,14 @@ export async function deleteOrder(id) {
 
 export async function addPayment(orderId, { amountCad, method, note }) {
   if (!(Number(amountCad) > 0)) throw new Error('Payment amount must be more than $0.')
+  if (previewSandbox) {
+    const order = sandboxOrder(orderId)
+    if (!order) throw new Error('Order not found.')
+    const payment = { id: previewId(), amountCad: Number(amountCad), method, note: note ? note.trim() : null, paidAt: new Date().toISOString() }
+    order.payments.push(payment)
+    recalcOrder(order)
+    return clone(payment)
+  }
   const { data, error } = await supabase
     .from('payments')
     .insert({
@@ -459,6 +617,14 @@ export async function addPayment(orderId, { amountCad, method, note }) {
 // ---------- production steps ----------
 
 export async function addStep(orderId, label, sortOrder) {
+  if (previewSandbox) {
+    const order = sandboxOrder(orderId)
+    if (!order) throw new Error('Order not found.')
+    const step = { id: previewId(), label: label.trim(), done: false, sortOrder }
+    order.steps.push(step)
+    order.steps.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+    return clone(step)
+  }
   const { data, error } = await supabase
     .from('steps')
     .insert({ order_id: orderId, label: label.trim(), done: false, sort_order: sortOrder })
@@ -469,11 +635,23 @@ export async function addStep(orderId, label, sortOrder) {
 }
 
 export async function toggleStep(id, done) {
+  if (previewSandbox) {
+    for (const order of previewSandbox.orders) {
+      const step = order.steps.find((s) => String(s.id) === String(id))
+      if (step) step.done = done
+    }
+    return
+  }
   const { error } = await supabase.from('steps').update({ done }).eq('id', id)
   if (error) throw error
 }
 
 export async function deleteStep(id) {
+  if (previewSandbox) {
+    for (const order of previewSandbox.orders)
+      order.steps = order.steps.filter((s) => String(s.id) !== String(id))
+    return
+  }
   const { error } = await supabase.from('steps').delete().eq('id', id)
   if (error) throw error
 }
@@ -481,6 +659,7 @@ export async function deleteStep(id) {
 // ---------- stock ----------
 
 export async function listStock() {
+  if (previewSandbox) return clone(previewSandbox.stock)
   // Read the availability view: it counts reservations from ALL open
   // orders (the view runs as its owner, so a Sales user still sees the
   // true Available even though they only see their own orders). If the
@@ -502,6 +681,15 @@ export async function listStock() {
 }
 
 export async function setStockCount(id, onHand) {
+  if (previewSandbox) {
+    const row = previewSandbox.stock.find((x) => String(x.id) === String(id))
+    if (row) {
+      row.onHand = Number(onHand)
+      row.available = row.onHand - (row.reserved || 0)
+      row.updatedAt = new Date().toISOString()
+    }
+    return
+  }
   const { error } = await supabase
     .from('stock_items')
     .update({ on_hand: Number(onHand), updated_at: new Date().toISOString() })
@@ -510,6 +698,11 @@ export async function setStockCount(id, onHand) {
 }
 
 export async function addStock({ item, colour, onHand }) {
+  if (previewSandbox) {
+    const row = { id: previewId(), item: item.trim(), colour: colour.trim(), onHand: Number(onHand), reserved: 0, available: Number(onHand), updatedAt: new Date().toISOString() }
+    previewSandbox.stock.push(row)
+    return clone(row)
+  }
   const { data, error } = await supabase
     .from('stock_items')
     .insert({ item: item.trim(), colour: colour.trim(), on_hand: Number(onHand) })
@@ -557,6 +750,7 @@ const mapContact = (row) => ({
 // allows (own assigned + unassigned pool for Sales, all for owner).
 // Board-only contacts carry notes: null — private, not empty.
 export async function listContacts() {
+  if (previewSandbox) return clone(previewSandbox.contacts)
   // Trimmed columns only: the board carries every shared field, the
   // full-row read only adds the private notes/next_step where RLS
   // allows. Fetching select=* from both nearly doubled the payload
@@ -581,6 +775,19 @@ export async function listContacts() {
 // Owner/co-owner bulk assign: one update for the whole selection.
 export async function assignContacts(ids, assignedTo) {
   if (!ids.length) return
+  if (previewSandbox) {
+    const assignee = previewSandbox.members.find((m) => m.authId && m.authId === assignedTo)
+    for (const id of ids) {
+      const x = sandboxContact(id)
+      if (!x) continue
+      x.assignedTo = assignedTo || null
+      x.assignedName = assignee ? assignee.name : null
+      x.assignedColor = assignee ? assignee.color : null
+      x.reservedForEmail = null; x.reservedForName = null; x.reservedColor = null
+      x.updatedAt = new Date().toISOString()
+    }
+    return
+  }
   const { error } = await supabase
     .from('contacts')
     .update({ assigned_to: assignedTo || null, reserved_for_email: null, reserved_for_name: null, reserved_color: null, updated_at: new Date().toISOString() })
@@ -589,16 +796,61 @@ export async function assignContacts(ids, assignedTo) {
 }
 
 export async function markContacted(id) {
+  if (previewSandbox) {
+    const x = sandboxContact(id)
+    if (x) {
+      x.status = 'contacted'
+      x.contactedBy = previewSandbox.actorAuthId
+      x.contactedName = previewSandbox.actorName
+      x.contactedColor = previewSandbox.actorColor
+      x.contactedAt = new Date().toISOString()
+      x.lastTouch = new Date().toISOString().slice(0, 10)
+      x.updatedAt = new Date().toISOString()
+    }
+    return
+  }
   const { error } = await supabase.rpc('mark_contacted', { p_id: id })
   if (error) throw error
 }
 
 export async function undoContacted(id) {
+  if (previewSandbox) {
+    const x = sandboxContact(id)
+    if (x) {
+      x.status = 'not_contacted'
+      x.contactedBy = null; x.contactedName = null; x.contactedColor = null; x.contactedAt = null
+      x.updatedAt = new Date().toISOString()
+    }
+    return
+  }
   const { error } = await supabase.rpc('undo_contacted', { p_id: id })
   if (error) throw error
 }
 
 export async function addContact({ business, person, email, phone, town, priority, notes, assignedTo }) {
+  if (previewSandbox) {
+    const assignee = previewSandbox.members.find((m) => m.authId && m.authId === assignedTo)
+    const contact = {
+      id: previewId(), business: business.trim(),
+      person: person ? person.trim() : null,
+      email: email ? email.trim() : null,
+      phone: phone ? phone.trim() : null,
+      status: 'not_contacted', notes: notes || '', nextStep: null, lastTouch: null,
+      assignedTo: assignedTo || null,
+      assignedName: assignee ? assignee.name : null,
+      assignedColor: assignee ? assignee.color : null,
+      town: town ? town.trim() : null, category: null, contactMethod: null,
+      priority: priority || null,
+      contactedBy: null, contactedAt: null, contactedName: null, contactedColor: null,
+      createdBy: previewSandbox.actorAuthId, createdName: previewSandbox.actorName,
+      reservedForEmail: null, reservedForName: null, reservedColor: null,
+      nextTouchDate: null, canEdit: true,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+    }
+    previewSandbox.contacts.push(contact)
+    previewSandbox.contacts.sort((a, b) => String(a.business).localeCompare(String(b.business)))
+    return clone(contact)
+  }
   const { data, error } = await supabase
     .from('contacts')
     .insert({
@@ -634,11 +886,37 @@ export async function updateContact(id, fields) {
   if (fields.person !== undefined) patch.person = fields.person ? fields.person.trim() : null
   if (fields.email !== undefined) patch.email = fields.email ? fields.email.trim() : null
   if (fields.phone !== undefined) patch.phone = fields.phone ? fields.phone.trim() : null
+  if (previewSandbox) {
+    const x = sandboxContact(id)
+    if (!x) throw new Error('Contact not found.')
+    if (patch.status !== undefined) x.status = patch.status
+    if (patch.notes !== undefined) x.notes = patch.notes
+    if (patch.next_step !== undefined) x.nextStep = patch.next_step
+    if (patch.last_touch !== undefined) x.lastTouch = patch.last_touch
+    if (patch.assigned_to !== undefined) {
+      x.assignedTo = patch.assigned_to
+      const assignee = previewSandbox.members.find((m) => m.authId && m.authId === patch.assigned_to)
+      x.assignedName = assignee ? assignee.name : null
+      x.assignedColor = assignee ? assignee.color : null
+      x.reservedForEmail = null; x.reservedForName = null; x.reservedColor = null
+    }
+    if (patch.next_touch_date !== undefined) x.nextTouchDate = patch.next_touch_date
+    if (patch.business !== undefined) x.business = patch.business
+    if (patch.person !== undefined) x.person = patch.person
+    if (patch.email !== undefined) x.email = patch.email
+    if (patch.phone !== undefined) x.phone = patch.phone
+    x.updatedAt = new Date().toISOString()
+    return
+  }
   const { error } = await supabase.from('contacts').update(patch).eq('id', id)
   if (error) throw error
 }
 
 export async function deleteContact(id) {
+  if (previewSandbox) {
+    previewSandbox.contacts = previewSandbox.contacts.filter((x) => String(x.id) !== String(id))
+    return
+  }
   const { error } = await supabase.from('contacts').delete().eq('id', id)
   if (error) throw error
 }
@@ -658,6 +936,7 @@ const mapPayout = (row) => ({
 })
 
 export async function listCommissionPayouts() {
+  if (previewSandbox) return clone(previewSandbox.payouts)
   const data = await fetchAll(() => supabase
     .from('commission_payouts')
     .select('*')
@@ -666,6 +945,11 @@ export async function listCommissionPayouts() {
 }
 
 export async function addCommissionPayout({ memberAuthId, orderId, amountCad, note }) {
+  if (previewSandbox) {
+    const payout = { id: previewId(), memberAuthId, orderId: orderId || null, amountCad: Number(amountCad), paidAt: new Date().toISOString(), note: note || '', createdAt: new Date().toISOString() }
+    previewSandbox.payouts.unshift(payout)
+    return clone(payout)
+  }
   const { data, error } = await supabase
     .from('commission_payouts')
     .insert({
@@ -681,6 +965,10 @@ export async function addCommissionPayout({ memberAuthId, orderId, amountCad, no
 }
 
 export async function deleteCommissionPayout(id) {
+  if (previewSandbox) {
+    previewSandbox.payouts = previewSandbox.payouts.filter((x) => String(x.id) !== String(id))
+    return
+  }
   const { error } = await supabase.from('commission_payouts').delete().eq('id', id)
   if (error) throw error
 }

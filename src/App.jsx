@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { isConfigured, supabase } from './lib/supabase'
-import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listCommissionPayouts, listContacts, listMembers, listOrders, listStock } from './lib/data'
+import { getAccessRequestForEmail, getMemberByAuthId, getMemberByEmail, listCommissionPayouts, listContacts, listMembers, listOrders, listStock, setPreviewSandbox } from './lib/data'
 import { roleLabel } from './lib/format'
 import { useInstallPrompt } from './lib/useInstallPrompt'
 import InstallButton from './components/InstallButton'
@@ -119,9 +119,15 @@ export default function App() {
   const [ordersPreset, setOrdersPreset] = useState('')
   // View switcher (owner only, Dec 15): preview holds the role being
   // previewed — { role: 'co_owner' } or { role: 'sales', memberId }.
-  // UI-only — auth and RLS never change, and every write control is
-  // hidden/disabled in preview.
+  // UI-only — auth and RLS never change. Since Dec 16 the preview is
+  // fully usable: every control that role has works against a local
+  // sandbox copy (see lib/data.js), nothing saves to Supabase, and
+  // exiting discards the copy and reloads the real data.
   const [preview, setPreview] = useState(null)
+  // Pristine real data captured when preview starts, so switching
+  // between Co-owner and Sales reseeds clean instead of carrying
+  // sandbox edits across.
+  const previewSeedRef = useRef(null)
   const [contactsPreset, setContactsPreset] = useState('')
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine)
   const lastActivityRef = useRef(Date.now())
@@ -270,7 +276,7 @@ export default function App() {
       // person's orders while the new session loads.
       if (u && lastUserIdRef.current && u.id !== lastUserIdRef.current) {
         setMember(null); setOrders([]); setStock([]); setMembers([])
-        setContacts([]); setPayouts([]); setPreview(null)
+        setContacts([]); setPayouts([]); setPreview(null); previewSeedRef.current = null; setPreviewSandbox(null)
       }
       lastUserIdRef.current = u?.id || null
       setUser(u)
@@ -283,6 +289,8 @@ export default function App() {
         setContacts([])
         setPayouts([])
         setPreview(null)
+        previewSeedRef.current = null
+        setPreviewSandbox(null)
       } else {
         loadSession()
       }
@@ -311,6 +319,8 @@ export default function App() {
     setOrdersPreset('')
     setContactsPreset('')
     setPreview(null)
+    previewSeedRef.current = null
+    setPreviewSandbox(null)
     setNeedsSetup(false)
     setHighlightRequestId(null)
     setIdleLeft(null)
@@ -453,8 +463,39 @@ export default function App() {
   const viewPayouts = salesPreview
     ? payouts.filter((x) => x.memberAuthId === previewMember.authId)
     : payouts
-  const startPreview = (next) => { setPreview(next); setTab('today') }
-  const exitPreview = () => { setPreview(null); setTab('settings') }
+  const startPreview = (next) => {
+    if (!previewSeedRef.current) {
+      previewSeedRef.current = { orders, contacts, stock, members, payouts }
+    }
+    const seed = previewSeedRef.current
+    const actor = next.role === 'sales'
+      ? seed.members.find((m) => m.id === next.memberId) || null
+      : seed.members.find((m) => m.role === 'co_owner') || member
+    setPreviewSandbox({
+      ...seed,
+      actorAuthId: actor?.authId || null,
+      actorName: actor?.name || null,
+      actorColor: actor?.color || null
+    })
+    setPreview(next)
+    setTab('today')
+    // Reload through the sandbox so every screen shows the copy.
+    refresh()
+  }
+  const exitPreview = () => {
+    setPreview(null)
+    previewSeedRef.current = null
+    setPreviewSandbox(null)
+    try {
+      // A half-typed preview form must not greet the owner afterwards.
+      window.localStorage.removeItem('hq-order-draft')
+      window.localStorage.removeItem('hq-contact-draft')
+      window.localStorage.removeItem('hq-open-add')
+    } catch { /* ignore */ }
+    setTab('settings')
+    // Real data back, exactly as it was — preview edits are gone.
+    refresh()
+  }
 
   // The approval email deep-links to a request (#access-request=<id>).
   // When the owner opens it, land under More, then People with that request
@@ -649,7 +690,7 @@ export default function App() {
               {preview.role === 'sales'
                 ? <>Previewing as Sales — {previewMember.name || previewMember.email}. This is their view.</>
                 : <>Previewing as Co-owner. Everything except managing people.</>}
-              {' '}Nothing can be changed here.
+              {' '}Preview — changes don&apos;t save.
             </span>
             <span className="preview-actions">
               {preview.role !== 'co_owner' && (
@@ -680,14 +721,14 @@ export default function App() {
           </p>
         )}
         <Suspense fallback={<SkeletonCards />}>
-        {effectiveTab === 'today' && <Today orders={viewOrders} contacts={viewContacts} stock={stock} member={viewMember} role={viewRole} onOpen={openScreen} readOnly={previewing} />}
+        {effectiveTab === 'today' && <Today orders={viewOrders} contacts={viewContacts} stock={stock} member={viewMember} role={viewRole} onOpen={openScreen} />}
         {effectiveTab === 'more' && <More role={viewRole} installed={install.installed} onOpen={setTab} canPreview={role === 'owner' && !previewing} salesMembers={salesMembers} onPreview={startPreview} />}
-        {effectiveTab === 'pipeline' && <Pipeline orders={viewOrders} stock={stock} members={viewMembers} role={viewRole} refresh={refresh} preset={ordersPreset} clearPreset={() => setOrdersPreset('')} readOnly={previewing} />}
-        {effectiveTab === 'stock' && <Stock stock={stock} role={viewRole} refresh={refresh} readOnly={previewing} />}
+        {effectiveTab === 'pipeline' && <Pipeline orders={viewOrders} stock={stock} members={viewMembers} role={viewRole} refresh={refresh} preset={ordersPreset} clearPreset={() => setOrdersPreset('')} />}
+        {effectiveTab === 'stock' && <Stock stock={stock} role={viewRole} refresh={refresh} />}
         {effectiveTab === 'prices' && <Prices role={viewRole} />}
         {effectiveTab === 'review' && <Review orders={viewOrders} members={viewMembers} role={viewRole} currentUserId={viewUserId} payouts={viewPayouts} refreshPayouts={refreshPayouts} contacts={viewContacts} stock={stock} />}
-        {effectiveTab === 'contacts' && <Contacts contacts={viewContacts} members={viewMembers} role={viewRole} currentUserId={viewUserId} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} preset={contactsPreset} clearPreset={() => setContactsPreset('')} readOnly={previewing} />}
-        {effectiveTab === 'people' && <People members={viewMembers} role={viewRole} refresh={refresh} currentEmail={salesPreview ? previewMember.email : user.email} currentUserId={viewUserId} highlightRequestId={previewing ? null : highlightRequestId} readOnly={previewing} />}
+        {effectiveTab === 'contacts' && <Contacts contacts={viewContacts} members={viewMembers} role={viewRole} currentUserId={viewUserId} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} preset={contactsPreset} clearPreset={() => setContactsPreset('')} />}
+        {effectiveTab === 'people' && <People members={viewMembers} role={viewRole} refresh={refresh} currentEmail={salesPreview ? previewMember.email : user.email} currentUserId={viewUserId} highlightRequestId={previewing ? null : highlightRequestId} previewing={previewing} />}
         {effectiveTab === 'help' && <Help />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('more')} />}
         {effectiveTab === 'settings' && <Settings member={viewMember} user={user} role={viewRole} installed={install.installed} onOpen={setTab} onSignOut={signOut} canPreview={role === 'owner'} salesMembers={salesMembers} onPreview={startPreview} previewing={previewing} previewRole={previewing ? preview.role : null} onExitPreview={exitPreview} />}

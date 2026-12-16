@@ -95,6 +95,11 @@ const canUndo = (x, role, uid) =>
 // the first-touch mark which the RPC allows the same way.
 const canMove = (x, role, uid) =>
   role !== 'sales' || ((!x.assignedTo || x.assignedTo === uid) && !x.reservedForEmail)
+// Sales take an unassigned customer for themselves (Landon, Dec 16).
+// Never a do-not-call, never reserved, never another rep's — the
+// owner reassigns those. RLS enforces the same on the server.
+const canTake = (x, role, uid) =>
+  role === 'sales' && !x.assignedTo && !x.reservedForEmail && x.status !== 'do_not_call'
 
 const telHref = (phone) => `tel:${phone.replace(/[^+\d]/g, '')}`
 const smsHref = (phone) => `sms:${phone.replace(/[^+\d]/g, '')}`
@@ -359,6 +364,11 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
     contactedBy: null, contactedName: null, contactedColor: null, contactedAt: null,
     status: x.status === 'contacted' ? 'not_contacted' : x.status
   }, () => undoContacted(x.id)), [act])
+
+  const onTake = useCallback((x) => act(x, {
+    assignedTo: currentUserId, assignedName: myName, assignedColor: myColor, canEdit: true
+  }, () => updateContact(x.id, { assignedTo: currentUserId })),
+  [act, currentUserId, myName, myColor])
 
   // Pipeline stage move. Keeps contacted_by/at consistent with the
   // Mark contacted rules: moving past Not contacted stamps first
@@ -638,6 +648,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
               onToggle={toggleSelected}
               onMark={onMark}
               onUndo={onUndo}
+              onTake={onTake}
               readOnly={readOnly}
             />
           ))}
@@ -701,7 +712,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
   )
 }
 
-const ContactRow = memo(function ContactRow({ contact: x, role, currentUserId, busy, selectMode, checked, onOpen, onToggle, onMark, onUndo, readOnly = false }) {
+const ContactRow = memo(function ContactRow({ contact: x, role, currentUserId, busy, selectMode, checked, onOpen, onToggle, onMark, onUndo, onTake, readOnly = false }) {
   const color = priorityOf(x.priority)?.color || x.assignedColor || '#55555f'
   const dnc = x.status === 'do_not_call'
   return (
@@ -733,11 +744,16 @@ const ContactRow = memo(function ContactRow({ contact: x, role, currentUserId, b
           {x.nextStep && <span>Next: {x.nextStep}</span>}
         </div>
       </button>
-      {!selectMode && !dnc && (x.phone || x.email || canMark(x, role, currentUserId) || canUndo(x, role, currentUserId)) && (
+      {!selectMode && !dnc && (x.phone || x.email || canMark(x, role, currentUserId) || canUndo(x, role, currentUserId) || canTake(x, role, currentUserId)) && (
         <div className="contact-actions">
           {x.phone && <a className="btn small" href={telHref(x.phone)} aria-label={`Call ${x.business}`}>Call</a>}
           {x.phone && <a className="btn small" href={smsHref(x.phone)} aria-label={`Text ${x.business}`}>Text</a>}
           {!x.phone && x.email && <a className="btn small" href={`mailto:${x.email}`}>Email</a>}
+          {!readOnly && canTake(x, role, currentUserId) && (
+            <button className="btn small primary" disabled={busy} onClick={() => onTake(x)}>
+              Take customer
+            </button>
+          )}
           {!readOnly && canMark(x, role, currentUserId) && (
             <button className="btn small primary" disabled={busy} onClick={() => onMark(x)}>
               Mark contacted
@@ -945,10 +961,18 @@ function AddContactForm({ onSubmit, onCancel, busy, contacts = [], towns = [], m
     try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(values)) } catch { /* ignore */ }
   }, [values])
   const set = (k) => (e) => { setValues((v) => ({ ...v, [k]: e.target.value })); setDupWarned(false) }
-  const duplicate = contacts.find((x) =>
-    x.business.trim().toLowerCase() === values.business.trim().toLowerCase() &&
-    (x.town || '').trim().toLowerCase() === values.town.trim().toLowerCase() &&
-    values.business.trim() !== '')
+  const digits = (v) => String(v || '').replace(/\D/g, '')
+  const duplicate = contacts.find((x) => {
+    const sameBusiness = values.business.trim() !== '' &&
+      x.business.trim().toLowerCase() === values.business.trim().toLowerCase() &&
+      (x.town || '').trim().toLowerCase() === values.town.trim().toLowerCase()
+    const samePhone = digits(values.phone).length >= 7 &&
+      digits(x.phone) === digits(values.phone)
+    const samePerson = values.person.trim() !== '' && x.person &&
+      x.person.trim().toLowerCase() === values.person.trim().toLowerCase() &&
+      x.business.trim().toLowerCase() === values.business.trim().toLowerCase()
+    return sameBusiness || samePhone || samePerson
+  })
   const submit = (e) => {
     e.preventDefault()
     if (duplicate && !dupWarned) { setDupWarned(true); return }
@@ -986,7 +1010,8 @@ function AddContactForm({ onSubmit, onCancel, busy, contacts = [], towns = [], m
         {duplicate && dupWarned && (
           <Notice warn>
             {duplicate.business}{duplicate.town ? ` in ${duplicate.town}` : ''} is already in contacts
-            {duplicate.contactedName ? ` and was contacted by ${duplicate.contactedName}` : ''}.
+            {duplicate.assignedName ? `, assigned to ${duplicate.assignedName}` : ''}
+            {duplicate.contactedName ? `, contacted by ${duplicate.contactedName}` : ''}.
             Tap Save anyway if this is a different business.
           </Notice>
         )}
@@ -1151,7 +1176,17 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
       <div className="card">
         {isSales ? (
           contact.assignedTo === currentUserId ? (
-            <p style={{ margin: 0 }}>This one is yours.</p>
+            <>
+              <p style={{ margin: '0 0 10px' }}>This one is yours.</p>
+              <button className="btn ghost block" disabled={busy || readOnly}
+                onClick={() => act(contact,
+                  { assignedTo: null, assignedName: null, assignedColor: null },
+                  () => updateContact(contact.id, { assignedTo: null }))}>
+                Give back to unassigned
+              </button>
+            </>
+          ) : dnc ? (
+            <p style={{ margin: 0 }}>Do not call — this one cannot be taken.</p>
           ) : (
             <button className="btn primary block" disabled={busy || readOnly}
               onClick={() => act(contact,
@@ -1159,7 +1194,7 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
                   assignedName: byAuthId[currentUserId]?.name || null,
                   assignedColor: byAuthId[currentUserId] ? memberColor(byAuthId[currentUserId]) : null },
                 () => updateContact(contact.id, { assignedTo: currentUserId }))}>
-              Claim this contact
+              Take customer
             </button>
           )
         ) : (
