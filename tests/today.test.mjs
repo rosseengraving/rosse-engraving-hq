@@ -1,5 +1,5 @@
 import assert from 'node:assert'
-import { todaySummary } from '../src/lib/today.js'
+import { assignedContacts, teamContactSummary, todaySummary } from '../src/lib/today.js'
 import { findHelpAnswer, helpEntriesForRole } from '../src/lib/helpKB.js'
 
 const today = '2026-12-15'
@@ -54,5 +54,33 @@ assert.ok(!helpEntriesForRole('sales').some((e) => e.id === 'add-person'))
 assert.ok(helpEntriesForRole('owner').some((e) => e.id === 'add-person'))
 assert.notEqual(findHelpAnswer('how do I invite a person', 'sales').entry?.id, 'add-person')
 assert.equal(findHelpAnswer('how do I invite a person', 'owner').entry?.id, 'add-person')
+
+
+// My contacts: only the viewer's assigned contacts, follow-ups
+// due first, then not-yet-contacted, then priority, then name.
+const board = [
+  { business: 'Zulu Co', assignedTo: 'wade', status: 'contacted', contactedBy: 'wade', priority: 'should_contact' },
+  { business: 'Alpha Co', assignedTo: 'wade', status: 'not_contacted', priority: 'could_contact' },
+  { business: 'Follow Co', assignedTo: 'wade', status: 'contacted', contactedBy: 'wade', nextTouchDate: '2026-12-15', priority: 'could_contact' },
+  { business: 'Green Co', assignedTo: 'wade', status: 'not_contacted', priority: 'should_contact' },
+  { business: 'Other Rep Co', assignedTo: 'someone-else', status: 'not_contacted', priority: 'should_contact' },
+  { business: 'Pool Co', assignedTo: null, status: 'not_contacted', priority: 'should_contact' }
+]
+assert.deepEqual(
+  assignedContacts(board, 'wade', today).map((x) => x.business),
+  ['Follow Co', 'Green Co', 'Alpha Co', 'Zulu Co'])
+assert.deepEqual(assignedContacts(board, null, today), [])
+assert.deepEqual(assignedContacts(board, 'nobody', today), [])
+
+// Team summary for an owner with nothing assigned to themselves.
+const team = teamContactSummary(board, [
+  { authId: 'wade', name: 'Wade Mastel' },
+  { authId: 'landon', name: 'Landon' },
+  { authId: null, name: 'Not joined' }
+])
+assert.deepEqual(team.rows, [
+  { authId: 'wade', name: 'Wade Mastel', color: null, count: 4, toContact: 2 }
+])
+assert.equal(team.unassigned, 1)
 
 console.log('today.test.mjs: all passed')

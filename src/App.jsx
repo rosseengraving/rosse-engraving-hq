@@ -721,7 +721,7 @@ export default function App() {
           </p>
         )}
         <Suspense fallback={<SkeletonCards />}>
-        {effectiveTab === 'today' && <Today orders={viewOrders} contacts={viewContacts} stock={stock} member={viewMember} role={viewRole} onOpen={openScreen} />}
+        {effectiveTab === 'today' && <Today orders={viewOrders} contacts={viewContacts} stock={stock} member={viewMember} members={viewMembers} role={viewRole} onOpen={openScreen} />}
         {effectiveTab === 'more' && <More role={viewRole} installed={install.installed} onOpen={setTab} canPreview={role === 'owner' && !previewing} salesMembers={salesMembers} onPreview={startPreview} />}
         {effectiveTab === 'pipeline' && <Pipeline orders={viewOrders} stock={stock} members={viewMembers} role={viewRole} refresh={refresh} preset={ordersPreset} clearPreset={() => setOrdersPreset('')} />}
         {effectiveTab === 'stock' && <Stock stock={stock} role={viewRole} refresh={refresh} />}

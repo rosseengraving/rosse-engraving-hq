@@ -18,11 +18,12 @@ export const HELP_ENTRIES = [
   {
     id: 'today-screen',
     question: 'What is the Today screen?',
-    keywords: ['today', 'home', 'dashboard', 'needs attention', 'overdue', 'follow up due'],
+    keywords: ['today', 'home', 'dashboard', 'needs attention', 'overdue', 'follow up due', 'my contacts', 'assigned to me', 'my customers'],
     intro: '',
     steps: [
       'Today is the home screen. "Needs attention" lists overdue orders, orders due today, follow-ups due, orders not priced, and balances owing. Owner and co-owner also see stock running low.',
       'Tap any row and it opens that list already filtered to just those items.',
+      '"My contacts" lists the customers assigned to you, with Call and Text right on each row. Tap a business to open it. Owner and co-owner with nothing assigned to them see the team split instead.',
       'The boxes under "At a glance" are open orders, in production, due in 3 days, and balance owing. They tap through too.',
       'Quick actions start an order, open the quote calculator, the call list, or stock.'
     ],
