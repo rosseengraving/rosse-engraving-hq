@@ -129,7 +129,7 @@ const mapOrder = (row, payments = [], steps = []) => {
       id: p.id,
       amountCad: Number(p.amount_cad),
       method: p.method,
-      note: p.note,
+      note: p.note || '',
       paidAt: p.paid_at
     })),
     steps: steps
@@ -595,7 +595,7 @@ export async function addPayment(orderId, { amountCad, method, note }) {
   if (previewSandbox) {
     const order = sandboxOrder(orderId)
     if (!order) throw new Error('Order not found.')
-    const payment = { id: previewId(), amountCad: Number(amountCad), method, note: note ? note.trim() : null, paidAt: new Date().toISOString() }
+    const payment = { id: previewId(), amountCad: Number(amountCad), method, note: note ? note.trim() : '', paidAt: new Date().toISOString() }
     order.payments.push(payment)
     recalcOrder(order)
     return clone(payment)
@@ -606,12 +606,15 @@ export async function addPayment(orderId, { amountCad, method, note }) {
       order_id: orderId,
       amount_cad: Number(amountCad),
       method,
-      note: note ? note.trim() : null,
+      note: note ? note.trim() : '', // column is NOT NULL; blank note is ''
       paid_at: new Date().toISOString()
     })
     .select()
     .single()
-  if (error) throw error
+  if (error) {
+    // Plain words, never a raw database error on Landon's screen.
+    throw new Error('That payment did not save. Check your connection and try again. If it keeps failing, tell Knox what you entered.')
+  }
   return data
 }
 

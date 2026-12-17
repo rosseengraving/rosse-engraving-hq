@@ -81,3 +81,43 @@ export function todaySummary({ orders = [], contacts = [], stock = [], today, ro
     attentionCount: attention.reduce((sum, a) => sum + a.count, 0)
   }
 }
+
+// Contacts assigned to the person looking at Today (Landon,
+// Dec 16: Wade should see his customers on his main page).
+// Follow-ups due first, then not-yet-contacted, then priority
+// colour, then name — the next call is always at the top.
+const PRIORITY_RANK = { should_contact: 0, could_contact: 1, already_contacted: 2, do_not_contact: 3 }
+export function assignedContacts(contacts = [], authId, today) {
+  if (!authId) return []
+  const followDue = (x) => x.nextTouchDate && x.nextTouchDate <= today &&
+    x.status !== 'customer' && x.status !== 'do_not_call' ? 0 : 1
+  const fresh = (x) => x.status === 'not_contacted' && !x.contactedBy ? 0 : 1
+  return contacts
+    .filter((x) => x.assignedTo === authId)
+    .sort((a, b) =>
+      followDue(a) - followDue(b) ||
+      fresh(a) - fresh(b) ||
+      (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) ||
+      String(a.business).localeCompare(String(b.business)))
+}
+
+// Owner with nothing assigned to themselves sees the team split
+// instead: who has how many, and how many are still unassigned.
+export function teamContactSummary(contacts = [], members = []) {
+  const rows = members
+    .filter((m) => m.authId)
+    .map((m) => {
+      const mine = contacts.filter((x) => x.assignedTo === m.authId)
+      return {
+        authId: m.authId,
+        name: m.name || m.email || 'Team member',
+        color: m.color || null,
+        count: mine.length,
+        toContact: mine.filter((x) => x.status === 'not_contacted' && !x.contactedBy).length
+      }
+    })
+    .filter((r) => r.count > 0)
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+  const unassigned = contacts.filter((x) => !x.assignedTo && !x.reservedForEmail).length
+  return { rows, unassigned }
+}

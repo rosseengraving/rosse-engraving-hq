@@ -162,6 +162,24 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
   // follow-up filter only holds one state, so due = overdue first;
   // if none are overdue, today. (Badge count covers both.)
   useEffect(() => {
+    if (!preset) return
+    // Today tap-throughs: My contacts / team rows / one contact.
+    if (preset === 'mine' || preset === 'unassigned' || preset.startsWith('scope:')) {
+      const scope = preset === 'mine' ? 'mine'
+        : preset === 'unassigned' ? 'unassigned'
+        : preset.slice(6)
+      setFilters((f) => ({ ...DEFAULT_FILTERS, view: 'list', scope }))
+      setQuery('')
+      if (clearPreset) clearPreset()
+      return
+    }
+    if (preset.startsWith('contact:')) {
+      setFilters((f) => ({ ...DEFAULT_FILTERS, view: 'list' }))
+      setQuery('')
+      setSelectedId(preset.slice(8))
+      if (clearPreset) clearPreset()
+      return
+    }
     if (preset !== 'followup' && preset !== 'calllist') return
     if (preset === 'followup') {
       // Overdue and due-today together, matching the Today count.
@@ -438,7 +456,7 @@ export default function Contacts({ contacts, members = [], role, currentUserId, 
     return () => io.disconnect()
   }, [filters.view, filtered.length, showCount])
 
-  const selected = contacts.find((x) => x.id === selectedId) || null
+  const selected = contacts.find((x) => String(x.id) === String(selectedId)) || null
   if (selected) {
     return (
       <ContactDetail
