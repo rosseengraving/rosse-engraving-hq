@@ -121,3 +121,15 @@ export function teamContactSummary(contacts = [], members = []) {
   const unassigned = contacts.filter((x) => !x.assignedTo && !x.reservedForEmail).length
   return { rows, unassigned }
 }
+
+// Assign 10 (Landon, Dec 16): the next 10 unassigned green
+// should-contact contacts for a Sales member. Skips do-not-call,
+// reserved, already assigned, and already contacted.
+export function pickAssignTen(contacts = [], count = 10) {
+  return contacts
+    .filter((x) => !x.assignedTo && !x.reservedForEmail &&
+      x.priority === 'should_contact' &&
+      x.status === 'not_contacted' && !x.contactedBy)
+    .sort((a, b) => String(a.business).localeCompare(String(b.business)))
+    .slice(0, count)
+}

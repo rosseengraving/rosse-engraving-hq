@@ -1,5 +1,5 @@
 import assert from 'node:assert'
-import { assignedContacts, teamContactSummary, todaySummary } from '../src/lib/today.js'
+import { assignedContacts, pickAssignTen, teamContactSummary, todaySummary } from '../src/lib/today.js'
 import { findHelpAnswer, helpEntriesForRole } from '../src/lib/helpKB.js'
 
 const today = '2026-12-15'
@@ -82,5 +82,22 @@ assert.deepEqual(team.rows, [
   { authId: 'wade', name: 'Wade Mastel', color: null, count: 4, toContact: 2 }
 ])
 assert.equal(team.unassigned, 1)
+
+
+// Assign 10 picker: only unassigned green not-contacted.
+const pool = [
+  ...Array.from({ length: 12 }, (_, i) => ({
+    business: `Green ${String(i).padStart(2, '0')}`, priority: 'should_contact',
+    status: 'not_contacted', assignedTo: null
+  })),
+  { business: 'Yellow', priority: 'could_contact', status: 'not_contacted', assignedTo: null },
+  { business: 'Taken', priority: 'should_contact', status: 'not_contacted', assignedTo: 'wade' },
+  { business: 'Reserved', priority: 'should_contact', status: 'not_contacted', assignedTo: null, reservedForEmail: 'a@b.c' },
+  { business: 'Called', priority: 'should_contact', status: 'called', assignedTo: null, contactedBy: 'wade' },
+  { business: 'DNC', priority: 'should_contact', status: 'do_not_call', assignedTo: null }
+]
+assert.equal(pickAssignTen(pool).length, 10)
+assert.ok(pickAssignTen(pool).every((x) => x.business.startsWith('Green')))
+assert.equal(pickAssignTen(pool.slice(0, 3)).length, 3)
 
 console.log('today.test.mjs: all passed')

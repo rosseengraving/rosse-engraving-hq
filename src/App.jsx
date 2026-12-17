@@ -728,7 +728,7 @@ export default function App() {
         {effectiveTab === 'prices' && <Prices role={viewRole} />}
         {effectiveTab === 'review' && <Review orders={viewOrders} members={viewMembers} role={viewRole} currentUserId={viewUserId} payouts={viewPayouts} refreshPayouts={refreshPayouts} contacts={viewContacts} stock={stock} />}
         {effectiveTab === 'contacts' && <Contacts contacts={viewContacts} members={viewMembers} role={viewRole} currentUserId={viewUserId} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} preset={contactsPreset} clearPreset={() => setContactsPreset('')} />}
-        {effectiveTab === 'people' && <People members={viewMembers} role={viewRole} refresh={refresh} currentEmail={salesPreview ? previewMember.email : user.email} currentUserId={viewUserId} highlightRequestId={previewing ? null : highlightRequestId} previewing={previewing} />}
+        {effectiveTab === 'people' && <People members={viewMembers} contacts={viewContacts} role={viewRole} refresh={refresh} currentEmail={salesPreview ? previewMember.email : user.email} currentUserId={viewUserId} highlightRequestId={previewing ? null : highlightRequestId} previewing={previewing} />}
         {effectiveTab === 'help' && <Help role={viewRole} />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('more')} />}
         {effectiveTab === 'settings' && <Settings member={viewMember} user={user} role={viewRole} installed={install.installed} onOpen={setTab} onSignOut={signOut} canPreview={role === 'owner'} salesMembers={salesMembers} onPreview={startPreview} previewing={previewing} previewRole={previewing ? preview.role : null} onExitPreview={exitPreview} />}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { canManagePeople, ROLES, roleLabel } from '../lib/format'
-import { approveAccessRequest, cancelInvite, declineAccessRequest, getSetupLink, invitePerson, listAccessRequests, removeMember, setMemberColor } from '../lib/data'
+import { approveAccessRequest, assignContacts, cancelInvite, declineAccessRequest, getSetupLink, invitePerson, listAccessRequests, removeMember, setMemberColor } from '../lib/data'
+import { pickAssignTen } from '../lib/today'
 import { MEMBER_COLORS, memberColor } from '../lib/colors'
 import { Field, Notice } from '../components/ui'
 import { shortDate } from '../lib/format'
@@ -16,7 +17,7 @@ const dateTime = (iso) => {
   })
 }
 
-export default function People({ members, role, refresh, currentEmail, currentUserId, highlightRequestId, previewing = false }) {
+export default function People({ members, contacts = [], role, refresh, currentEmail, currentUserId, highlightRequestId, previewing = false }) {
   const owner = canManagePeople(role)
   const [showForm, setShowForm] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -26,6 +27,8 @@ export default function People({ members, role, refresh, currentEmail, currentUs
   const [requestsError, setRequestsError] = useState('')
   const [notice, setNotice] = useState('')
   const [setupLink, setSetupLink] = useState(null) // { email, link }
+  const [assignConfirmId, setAssignConfirmId] = useState(null)
+  const [lastAssign, setLastAssign] = useState(null) // { ids, name } for Undo
 
   // Pending access requests — owner and co-owner only. Sales cannot
   // read this table at all (RLS), so it is only loaded for those roles.
@@ -97,6 +100,21 @@ export default function People({ members, role, refresh, currentEmail, currentUs
       )}
       {requestsError && <p className="error">{requestsError}</p>}
       {notice && <p style={{ color: 'var(--accent)', fontSize: 14, margin: '8px 0' }}>{notice}</p>}
+      {lastAssign && (
+        <p style={{ margin: '8px 0' }}>
+          <button
+            className="btn small ghost"
+            disabled={busy}
+            onClick={() => run(async () => {
+              await assignContacts(lastAssign.ids, null)
+              setNotice(`Undone. Those contacts are unassigned again.`)
+              setLastAssign(null)
+            })}
+          >
+            Undo assign to {lastAssign.name}
+          </button>
+        </p>
+      )}
       {setupLink && (
         <SetupLinkBox
           email={setupLink.email}
@@ -145,6 +163,42 @@ export default function People({ members, role, refresh, currentEmail, currentUs
                     />
                   ))}
                 </div>
+              </div>
+            )}
+            {(role === 'owner' || role === 'co_owner') && m.role === 'sales' && m.authId && (
+              <div style={{ marginTop: 12 }}>
+                {assignConfirmId === m.id ? (
+                  <div className="btnrow">
+                    <button className="btn ghost" onClick={() => setAssignConfirmId(null)}>Cancel</button>
+                    <button
+                      className="btn primary"
+                      disabled={busy}
+                      onClick={() => run(async () => {
+                        const picks = pickAssignTen(contacts)
+                        if (picks.length === 0) {
+                          setNotice('No unassigned green contacts left to assign.')
+                        } else {
+                          await assignContacts(picks.map((x) => x.id), m.authId)
+                          setLastAssign({ ids: picks.map((x) => x.id), name: m.name || m.email })
+                          setNotice(`Assigned ${picks.length} contact${picks.length === 1 ? '' : 's'} to ${m.name || m.email}. They show under My contacts on their Today page.`)
+                        }
+                        setAssignConfirmId(null)
+                      })}
+                    >
+                      Yes, assign {Math.min(10, pickAssignTen(contacts).length)}
+                    </button>
+                  </div>
+                ) : (
+                  <button className="btn small" disabled={busy} onClick={() => setAssignConfirmId(m.id)}>
+                    Assign 10 contacts
+                  </button>
+                )}
+                {assignConfirmId === m.id && (
+                  <div className="row-sub" style={{ marginTop: 6 }}>
+                    Gives {m.name || m.email} the next {Math.min(10, pickAssignTen(contacts).length)} unassigned
+                    green contacts. You can move them later in Contacts.
+                  </div>
+                )}
               </div>
             )}
             {owner && !(m.authId && m.authId === currentUserId) && (
