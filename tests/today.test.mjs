@@ -1,6 +1,6 @@
 import assert from 'node:assert'
 import { assignedContacts, pickAssignTen, teamContactSummary, todaySummary } from '../src/lib/today.js'
-import { findHelpAnswer, helpEntriesForRole } from '../src/lib/helpKB.js'
+import { findHelpAnswer, helpEntriesForRole, searchHelp } from '../src/lib/helpKB.js'
 
 const today = '2026-12-15'
 const orders = [
@@ -99,5 +99,15 @@ const pool = [
 assert.equal(pickAssignTen(pool).length, 10)
 assert.ok(pickAssignTen(pool).every((x) => x.business.startsWith('Green')))
 assert.equal(pickAssignTen(pool.slice(0, 3)).length, 3)
+
+
+// Smart help search (Sunday batch).
+assert.equal(searchHelp('assign', 'owner')[0]?.id, 'assign-contacts')
+assert.equal(searchHelp('payment', 'sales')[0]?.id, 'record-payment')
+assert.ok(searchHelp('contacts', 'sales').some((e) => e.id === 'my-contacts'))
+assert.equal(findHelpAnswer('how do I record a payment with no note', 'sales').entry?.id, 'record-payment')
+assert.ok(!helpEntriesForRole('sales').some((e) => e.id === 'assign-contacts'))
+assert.ok(!helpEntriesForRole('sales').some((e) => e.id === 'money-bookkeeping'))
+assert.ok(helpEntriesForRole('owner').every((e) => e.steps.length <= 4))
 
 console.log('today.test.mjs: all passed')

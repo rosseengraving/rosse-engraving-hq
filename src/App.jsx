@@ -11,6 +11,7 @@ import Setup from './screens/Setup'
 // does not wait on every tab's code. Chunks are precached by the
 // service worker, so they still work offline after first load.
 const Help = lazy(() => import('./screens/Help'))
+const HelpBubble = lazy(() => import('./screens/Help').then((m) => ({ default: m.HelpBubble })))
 const Install = lazy(() => import('./screens/Install'))
 const Pipeline = lazy(() => import('./screens/Pipeline'))
 const Stock = lazy(() => import('./screens/Stock'))
@@ -744,7 +745,7 @@ export default function App() {
         {effectiveTab === 'review' && <Review orders={viewOrders} members={viewMembers} role={viewRole} currentUserId={viewUserId} payouts={viewPayouts} refreshPayouts={refreshPayouts} contacts={viewContacts} stock={stock} />}
         {effectiveTab === 'contacts' && <Contacts contacts={viewContacts} members={viewMembers} role={viewRole} currentUserId={viewUserId} refreshContacts={refreshContacts} patchContacts={patchContacts} goOrders={() => setTab('pipeline')} preset={contactsPreset} clearPreset={() => setContactsPreset('')} />}
         {effectiveTab === 'people' && <People members={viewMembers} contacts={viewContacts} role={viewRole} refresh={refresh} currentEmail={salesPreview ? previewMember.email : user.email} currentUserId={viewUserId} highlightRequestId={previewing ? null : highlightRequestId} previewing={previewing} />}
-        {effectiveTab === 'help' && <Help role={viewRole} />}
+        {effectiveTab === 'help' && <Help role={viewRole} onNavigate={openScreen} />}
         {effectiveTab === 'install' && <Install install={install} onBack={() => setTab('more')} />}
         {effectiveTab === 'money' && viewRole === 'owner' && <Money entries={bookkeeping} orders={orders} refresh={refreshBookkeeping} setupPending={bookkeepingSetupPending} />}
         {effectiveTab === 'settings' && <Settings member={viewMember} user={user} role={viewRole} installed={install.installed} onOpen={setTab} onSignOut={signOut} canPreview={role === 'owner'} salesMembers={salesMembers} onPreview={startPreview} previewing={previewing} previewRole={previewing ? preview.role : null} onExitPreview={exitPreview} />}
@@ -752,6 +753,10 @@ export default function App() {
         </>
         )}
       </main>
+
+      <Suspense fallback={null}>
+        <HelpBubble role={viewRole} onNavigate={openScreen} />
+      </Suspense>
 
       <nav className="bottomnav" aria-label="Main">
         {visibleTabs.map((t) => (

@@ -716,3 +716,30 @@ button, a.btn { touch-action: manipulation; -webkit-tap-highlight-color: transpa
   .userchip span { display: none; }
   .userchip { max-width: none; }
 }
+
+/* Smart help bubble + panel (Sunday batch) */
+.help-bubble {
+  position: fixed; right: 16px; z-index: 60;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  width: 56px; height: 56px; border-radius: 50%;
+  background: var(--accent); color: #fff; border: 0;
+  font-size: 26px; font-weight: 700; line-height: 1;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.help-panel {
+  position: fixed; right: 12px; z-index: 59;
+  bottom: calc(152px + env(safe-area-inset-bottom));
+  width: min(400px, calc(100vw - 24px));
+  max-height: min(70vh, 640px); overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 16px; padding: 14px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+.help-panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 10px; color: #fff; font-size: 17px;
+}
+@media (min-width: 900px) {
+  .help-bubble { bottom: 28px; right: 28px; }
+  .help-panel { bottom: 96px; right: 28px; }
+}
