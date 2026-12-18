@@ -4,7 +4,7 @@ import { addPayment, addStep, createOrder, deleteOrder, deleteStep, toggleStep, 
 import { EmptyState, Field, MoneyLine, Notice, StatusPill } from '../components/ui'
 import { memberColor, membersByAuthId } from '../lib/colors'
 import { BUSINESS } from '../lib/config'
-import { QUICK_FILTERS, ORDER_SORTS, quickFilterMatch, sortOrders, customerHistory } from '../lib/orderList'
+import { QUICK_FILTERS, ORDER_SORTS, quickFilterMatch, filterOrders, isPastOrder, sortOrders, customerHistory } from '../lib/orderList'
 import { FilterButton, FilterSheet, FilterGroup, FilterOption } from '../components/FilterSheet'
 
 const ALL = 'all'
@@ -33,19 +33,22 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
   // Only one filter at a time (Landon, Dec 15, 2026): a remembered
   // quick filter and status from before that rule collapse to the
   // quick filter. Sort is ordering, not a filter, so it stays put.
+  // Default is Open orders only (Landon, Dec 17, 2026). New storage
+  // keys so a remembered Everything/Picked up pick from before does
+  // not keep the clutter on first load after the update.
   const savedQuick = (() => {
-    try { return window.localStorage.getItem('hq-orders-quick') || 'all' } catch { return 'all' }
+    try { return window.localStorage.getItem('hq-orders-quick-v2') || 'open' } catch { return 'open' }
   })()
   const [filter, setFilter] = useState(() => {
     if (savedQuick !== 'all') return ALL
-    try { return window.localStorage.getItem('hq-orders-status') || ALL } catch { return ALL }
+    try { return window.localStorage.getItem('hq-orders-status-v2') || ALL } catch { return ALL }
   })
-  const [quick, setQuick] = useState(role === 'sales' && savedQuick === 'unpriced' ? 'all' : savedQuick)
+  const [quick, setQuick] = useState(role === 'sales' && savedQuick === 'unpriced' ? 'open' : savedQuick)
   const [sort, setSort] = useState(() => {
     try { return window.localStorage.getItem('hq-orders-sort') || 'newest' } catch { return 'newest' }
   })
-  useEffect(() => { try { window.localStorage.setItem('hq-orders-status', filter) } catch { /* ignore */ } }, [filter])
-  useEffect(() => { try { window.localStorage.setItem('hq-orders-quick', quick) } catch { /* ignore */ } }, [quick])
+  useEffect(() => { try { window.localStorage.setItem('hq-orders-status-v2', filter) } catch { /* ignore */ } }, [filter])
+  useEffect(() => { try { window.localStorage.setItem('hq-orders-quick-v2', quick) } catch { /* ignore */ } }, [quick])
   useEffect(() => { try { window.localStorage.setItem('hq-orders-sort', sort) } catch { /* ignore */ } }, [sort])
   // Tap-through from Today: land already filtered, or with the add
   // form open. One filter at a time, same as the Filter panel.
@@ -81,20 +84,10 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const matched = orders.filter((o) => {
-      if (filter !== ALL && o.status !== filter) return false
-      if (!quickFilterMatch(o, quick)) return false
-      if (!q) return true
-      return (
-        (o.customerName || '').toLowerCase().includes(q) ||
-        (o.itemDescription || '').toLowerCase().includes(q) ||
-        (o.notes || '').toLowerCase().includes(q)
-      )
-    })
-    return sortOrders(matched, sort)
-  }, [orders, filter, quick, sort, query])
+  const filtered = useMemo(
+    () => sortOrders(filterOrders(orders, { filter, quick, query }), sort),
+    [orders, filter, quick, sort, query]
+  )
 
   const quickCounts = useMemo(() => {
     const c = {}
@@ -115,23 +108,14 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
   }, [orders])
 
   const activeLabel =
-    quick !== 'all' ? quickFilters.find((f) => f.id === quick)?.label || ''
+    quick !== 'open' && quick !== 'all' ? quickFilters.find((f) => f.id === quick)?.label || ''
+    : quick === 'all' && filter === ALL ? 'Everything'
     : filter !== ALL ? STATUSES.find((x) => x.value === filter)?.label || ''
     : ''
-  const draftCount = useMemo(() => {
-    if (!draft) return 0
-    const q = query.trim().toLowerCase()
-    return orders.filter((o) => {
-      if (draft.filter !== ALL && o.status !== draft.filter) return false
-      if (!quickFilterMatch(o, draft.quick)) return false
-      if (!q) return true
-      return (
-        (o.customerName || '').toLowerCase().includes(q) ||
-        (o.itemDescription || '').toLowerCase().includes(q) ||
-        (o.notes || '').toLowerCase().includes(q)
-      )
-    }).length
-  }, [draft, orders, query])
+  const draftCount = useMemo(
+    () => (draft ? filterOrders(orders, { filter: draft.filter, quick: draft.quick, query }).length : 0),
+    [draft, orders, query]
+  )
 
   if (selected) {
     return (
@@ -166,7 +150,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
           <h1>Orders</h1>
           <button className="btn ghost small" onClick={() => refresh()} aria-label="Refresh orders">↻ Refresh</button>
         </div>
-        <p>{orders.length} orders · {orders.filter((o) => o.status === 'in_production').length} in production</p>
+        <p>{orders.filter((o) => !isPastOrder(o)).length} open orders · {orders.filter((o) => o.status === 'in_production').length} in production · {orders.filter(isPastOrder).length} past</p>
       </div>
 
       {showForm && !readOnly && (
@@ -211,7 +195,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
         <FilterSheet
           applyLabel={`Show ${draftCount} ${draftCount === 1 ? 'order' : 'orders'}`}
           onClose={() => setDraft(null)}
-          onClearAll={() => setDraft({ filter: ALL, quick: 'all', sort: 'newest' })}
+          onClearAll={() => setDraft({ filter: ALL, quick: 'open', sort: 'newest' })}
           onApply={() => {
             setFilter(draft.filter)
             setQuick(draft.quick)
@@ -225,7 +209,7 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
                 key={f.id}
                 label={f.label}
                 count={quickCounts[f.id]}
-                active={f.id === 'all' ? draft.quick === 'all' && draft.filter === ALL : draft.quick === f.id}
+                active={draft.quick === f.id && draft.filter === ALL}
                 onClick={() => setDraft((d) => ({ ...d, quick: f.id, filter: ALL }))}
               />
             ))}
@@ -267,9 +251,9 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
         ) : (
           <EmptyState
             title="Nothing matches"
-            text="No orders match that search or filter. Clear them to see everything."
-            actionLabel="Clear search and filters"
-            onAction={() => { setFilter(ALL); setQuick('all'); setQuery('') }}
+            text="No orders match that search or filter. Picked-up orders are under Filter, then Past orders."
+            actionLabel="Show open orders"
+            onAction={() => { setFilter(ALL); setQuick('open'); setQuery('') }}
           />
         )
       ) : (
