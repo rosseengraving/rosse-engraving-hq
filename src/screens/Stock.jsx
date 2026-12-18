@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { canEditStock } from '../lib/format'
 import { addStock, setStockCount } from '../lib/data'
+import { groupStock, variantLabel } from '../lib/stockGroups'
 import { EmptyState, Field, Notice } from '../components/ui'
 
 // Plain groups so a long stock list stays scannable. Anything new
@@ -24,6 +25,11 @@ export default function Stock({ stock, role, refresh, readOnly = false }) {
   const [showForm, setShowForm] = useState(false)
   const [setFor, setSetFor] = useState(null) // stock id with the set-count box open
   const [setValue, setSetValue] = useState('')
+  const [open, setOpen] = useState(() => new Set()) // expanded parent items
+
+  const parents = groupStock(stock)
+  const shortParents = parents.filter((p) => p.short.length)
+  const lowParents = parents.filter((p) => !p.short.length && p.low.length)
 
   const run = async (fn) => {
     setBusy(true)
@@ -38,22 +44,150 @@ export default function Stock({ stock, role, refresh, readOnly = false }) {
     }
   }
 
+  const toggle = (key) => setOpen((prev) => {
+    const next = new Set(prev)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    return next
+  })
+
+  const availColour = (v) =>
+    showStockAlerts && v < 0 ? '#ff6b6b'
+      : showStockAlerts && v <= 5 ? 'var(--warn)' : '#fff'
+
+  // One variant row: colour, counts, and (owner/co-owner) adjust controls.
+  const variantRow = (s, parentName, hideHeader = false) => (
+    <div key={s.id} style={{ padding: '10px 0', borderTop: '1px solid var(--border)' }}>
+      {!hideHeader && (<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 600, color: 'var(--heading)' }}>{variantLabel(s)}</div>
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+            {s.onHand} on hand
+            {s.reserved > 0 ? ` · ${s.reserved} reserved` : ''}
+          </div>
+          {showStockAlerts && s.available < 0 && (
+            <div style={{ fontSize: 12, color: '#ff6b6b' }}>Short by {Math.abs(s.available)}</div>
+          )}
+        </div>
+        <div style={{ textAlign: 'right', flex: 'none' }}>
+          <div style={{ fontSize: 22, fontWeight: 700, color: availColour(s.available), lineHeight: 1.1 }}>{s.available}</div>
+          <div style={{ fontSize: 12, color: 'var(--muted)' }}>available</div>
+        </div>
+      </div>)}
+      {editable && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+          <div className="stepper">
+            <button
+              disabled={busy || s.onHand <= 0}
+              onClick={() => run(() => setStockCount(s.id, s.onHand - 1))}
+              aria-label={`One fewer ${parentName} ${variantLabel(s)}`}
+            >−</button>
+            <span className="count">{s.onHand}</span>
+            <button
+              disabled={busy}
+              onClick={() => run(() => setStockCount(s.id, s.onHand + 1))}
+              aria-label={`One more ${parentName} ${variantLabel(s)}`}
+            >+</button>
+          </div>
+          {setFor === s.id ? (
+            <form
+              style={{ display: 'flex', gap: 8, flex: 1, minWidth: 200 }}
+              onSubmit={(e) => {
+                e.preventDefault()
+                const v = Number(setValue)
+                if (Number.isNaN(v) || v < 0) return
+                setSetFor(null)
+                run(() => setStockCount(s.id, v))
+              }}
+            >
+              <input
+                className="input"
+                type="number"
+                min="0"
+                step="1"
+                required
+                value={setValue}
+                onChange={(e) => setSetValue(e.target.value)}
+                placeholder="Set count to…"
+                aria-label="Set count"
+              />
+              <button className="btn" type="submit" disabled={busy}>Set</button>
+              <button className="btn ghost" type="button" onClick={() => setSetFor(null)}>Cancel</button>
+            </form>
+          ) : (
+            <button
+              className="btn small ghost"
+              onClick={() => { setSetFor(s.id); setSetValue(String(s.onHand)) }}
+            >
+              Set count…
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+
+  const parentCard = (p) => {
+    const multi = p.variants.length > 1
+    const expanded = !multi || open.has(p.key)
+    const only = p.variants[0]
+    return (
+      <div className="card" key={p.key} style={{ paddingTop: 12, paddingBottom: expanded ? 8 : 12 }}>
+        <button
+          type="button"
+          onClick={multi ? () => toggle(p.key) : undefined}
+          aria-expanded={multi ? expanded : undefined}
+          style={{
+            display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between',
+            gap: 12, background: 'none', border: 'none', padding: 0, textAlign: 'left',
+            color: 'inherit', cursor: multi ? 'pointer' : 'default', minHeight: 44
+          }}
+        >
+          <span style={{ minWidth: 0 }}>
+            <span className="name" style={{ display: 'block', color: 'var(--heading)', fontWeight: 600, fontSize: 16, overflowWrap: 'anywhere' }}>
+              {p.name}{!multi && only.colour ? ` · ${only.colour}` : ''}
+            </span>
+            <span style={{ display: 'block', fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>
+              {p.onHand} on hand
+              {p.reserved > 0 ? ` · ${p.reserved} reserved` : ''}
+              {multi ? ` · ${p.variants.length} colours` : ''}
+              {showStockAlerts && p.short.length ? ` · short in ${p.short.length}` : ''}
+              {showStockAlerts && !p.short.length && p.low.length && multi ? ` · ${p.low.length} colour${p.low.length === 1 ? '' : 's'} low` : ''}
+            </span>
+          </span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
+            <span style={{ textAlign: 'right' }}>
+              <span style={{ display: 'block', fontSize: 24, fontWeight: 700, color: availColour(p.available), lineHeight: 1.1 }}>{p.available}</span>
+              <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>available</span>
+            </span>
+            {multi && (
+              <span aria-hidden="true" style={{ color: 'var(--muted)', fontSize: 18, transform: expanded ? 'rotate(90deg)' : 'none', transition: 'transform 150ms' }}>›</span>
+            )}
+          </span>
+        </button>
+        {expanded && p.variants.map((s) => variantRow(s, p.name, !multi))}
+      </div>
+    )
+  }
+
   return (
     <div>
       <div className="screen-head">
         <h1>Stock</h1>
-        <p>What is on hand, right now — and what is actually free. Open orders reserve blanks, so Available is what you can still promise.{editable ? ' Tap + or − to adjust after a job or a delivery.' : ''}</p>
+        <p>What is on hand, right now — and what is actually free. Open orders reserve blanks, so Available is what you can still promise. Tap an item to see its colours.{editable ? ' Tap + or − to adjust after a job or a delivery.' : ''}</p>
       </div>
 
-      {showStockAlerts && stock.some((s) => s.available < 0) && (
+      {showStockAlerts && shortParents.length > 0 && (
         <Notice warn>
-          Short: {stock.filter((s) => s.available < 0).map((s) => `${s.item}${s.colour ? ` (${s.colour})` : ''} by ${Math.abs(s.available)}`).join(', ')}.
+          Short: {shortParents.map((p) => `${p.name} (${p.short.map((s) => `${variantLabel(s)} by ${Math.abs(s.available)}`).join(', ')})`).join('; ')}.
           More is promised than is on hand.
         </Notice>
       )}
-      {showStockAlerts && !stock.some((s) => s.available < 0) && stock.some((s) => s.available >= 1 && s.available <= 5) && (
+      {showStockAlerts && shortParents.length === 0 && lowParents.length > 0 && (
         <Notice warn>
-          Running low: {stock.filter((s) => s.available >= 1 && s.available <= 5).map((s) => `${s.item}${s.colour ? ` (${s.colour})` : ''} — ${s.available} available`).join(', ')}.
+          Running low: {lowParents.map((p) => p.variants.length > 1
+            ? `${p.name} — ${p.low.length} colour${p.low.length === 1 ? '' : 's'} at 5 or less`
+            : `${p.name}${p.variants[0].colour ? ` (${p.variants[0].colour})` : ''} — ${p.available} available`).join(', ')}.
         </Notice>
       )}
       {!editable && (
@@ -75,93 +209,12 @@ export default function Stock({ stock, role, refresh, readOnly = false }) {
         />
       ) : (
         GROUPS.map(([group]) => {
-          const rows = stock.filter((s) => groupOf(s.item) === group)
+          const rows = parents.filter((p) => groupOf(p.name) === group)
           if (!rows.length) return null
           return (
             <div key={group}>
               <div className="filter-label" style={{ marginTop: 16 }}>{group}</div>
-              {rows.map((s) => (
-          <div className="card" key={s.id}>
-            <div className="row-top">
-              <span className="name">{s.item}</span>
-              <span className="price" style={{ fontSize: 15 }}>{s.colour}</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginTop: 12, flexWrap: 'wrap' }}>
-              <div>
-                <div style={{ fontSize: 13, color: 'var(--muted)' }}>On hand</div>
-                <div style={{ fontSize: 26, fontWeight: 700, color: '#fff', lineHeight: 1.1 }}>{s.onHand}</div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 13, color: 'var(--muted)' }}>Available</div>
-                <div style={{ fontSize: 26, fontWeight: 700, color: showStockAlerts && s.available < 0 ? '#ff6b6b' : showStockAlerts && s.available <= 5 ? 'var(--warn)' : '#fff', lineHeight: 1.1 }}>{s.available}</div>
-                {s.reserved > 0 && (
-                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-                    {s.reserved} reserved by open order{s.reserved === 1 ? '' : 's'}
-                  </div>
-                )}
-                {showStockAlerts && s.available < 0 && (
-                  <div style={{ fontSize: 12, color: '#ff6b6b', marginTop: 2 }}>
-                    Short by {Math.abs(s.available)} — more promised than on hand
-                  </div>
-                )}
-              </div>
-            </div>
-            {editable && (
-              <div style={{ marginTop: 12 }}>
-                <div className="stepper">
-                  <button
-                    disabled={busy || s.onHand <= 0}
-                    onClick={() => run(() => setStockCount(s.id, s.onHand - 1))}
-                    aria-label={`One fewer ${s.item} ${s.colour}`}
-                  >−</button>
-                  <span className="count">{s.onHand}</span>
-                  <button
-                    disabled={busy}
-                    onClick={() => run(() => setStockCount(s.id, s.onHand + 1))}
-                    aria-label={`One more ${s.item} ${s.colour}`}
-                  >+</button>
-                </div>
-              </div>
-            )}
-            {editable && (
-              <div style={{ marginTop: 10 }}>
-                {setFor === s.id ? (
-                  <form
-                    style={{ display: 'flex', gap: 8 }}
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      const v = Number(setValue)
-                      if (Number.isNaN(v) || v < 0) return
-                      setSetFor(null)
-                      run(() => setStockCount(s.id, v))
-                    }}
-                  >
-                    <input
-                      className="input"
-                      type="number"
-                      min="0"
-                      step="1"
-                      required
-                      value={setValue}
-                      onChange={(e) => setSetValue(e.target.value)}
-                      placeholder="Set count to…"
-                      aria-label="Set count"
-                    />
-                    <button className="btn" type="submit" disabled={busy}>Set</button>
-                    <button className="btn ghost" type="button" onClick={() => setSetFor(null)}>Cancel</button>
-                  </form>
-                ) : (
-                  <button
-                    className="btn small ghost"
-                    onClick={() => { setSetFor(s.id); setSetValue(String(s.onHand)) }}
-                  >
-                    Set count…
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-              ))}
+              {rows.map(parentCard)}
             </div>
           )
         })
