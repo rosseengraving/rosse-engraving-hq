@@ -187,7 +187,7 @@ export const HELP_ENTRIES = [
     intro: '',
     steps: [
       'Tap Check stock on Today, or More, then Stock.',
-      'Each item shows its colour and a big number under "On hand". That number is how many you have right now.'
+      'Colours are grouped under one item with the total. Tap the item to see each colour.'
     ],
     note: 'Everyone on the team can see stock. Only the owner or co-owner can change it.'
   },
@@ -203,7 +203,7 @@ export const HELP_ENTRIES = [
     intro: '',
     steps: [
       'Tap Check stock on Today, or More, then Stock.',
-      'Find the item, then tap "Set count..." under it.',
+      'Tap the item to open its colours, then tap "Set count..." under the colour.',
       'Type the true number you have on hand.',
       'Tap "Set".'
     ],
