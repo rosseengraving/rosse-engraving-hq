@@ -6,6 +6,7 @@ import { memberColor, membersByAuthId } from '../lib/colors'
 import { BUSINESS } from '../lib/config'
 import { QUICK_FILTERS, ORDER_SORTS, quickFilterMatch, filterOrders, isPastOrder, sortOrders, customerHistory } from '../lib/orderList'
 import { FilterButton, FilterSheet, FilterGroup, FilterOption } from '../components/FilterSheet'
+import { findDuplicateContact } from '../lib/newCustomer'
 
 const ALL = 'all'
 
@@ -23,7 +24,7 @@ const dueFlag = (o) => {
   return null
 }
 
-export default function Pipeline({ orders, stock, members = [], role, refresh, preset = '', clearPreset, readOnly = false }) {
+export default function Pipeline({ orders, contacts = [], stock, members = [], role, currentUserId = null, refresh, preset = '', clearPreset, readOnly = false }) {
   // Unpriced orders are Landon's problem to price, so Sales does not
   // get a Not priced filter (Landon, Dec 15: his problems, his view).
   const quickFilters = useMemo(
@@ -125,12 +126,14 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
         stock={stock}
         role={role}
         history={customerHistory(orders, selected)}
+        contact={selected.contactId ? contacts.find((x) => String(x.id) === String(selected.contactId)) || null : null}
         onOpenOrder={(id) => setSelectedId(id)}
         readOnly={readOnly}
         onNewForCustomer={() => {
           try {
             window.localStorage.setItem(ORDER_DRAFT_KEY, JSON.stringify({
-              customerName: selected.customerName, itemDescription: '', stockItemId: '',
+              customerName: selected.customerName, contactId: selected.contactId || '',
+              itemDescription: '', stockItemId: '',
               quantity: 1, totalCad: '', dueDate: '', notes: ''
             }))
           } catch { /* ignore */ }
@@ -157,6 +160,8 @@ export default function Pipeline({ orders, stock, members = [], role, refresh, p
         <AddOrderForm
           busy={busy}
           isSales={role === 'sales'}
+          currentUserId={currentUserId}
+          contacts={contacts}
           stock={stock}
           onCancel={() => setShowForm(false)}
           onSubmit={async (values) => {
@@ -305,9 +310,20 @@ function loadOrderDraft() {
   } catch { return null }
 }
 
-function AddOrderForm({ onSubmit, onCancel, busy, isSales, stock }) {
+function AddOrderForm({ onSubmit, onCancel, busy, isSales, currentUserId, contacts = [], stock }) {
   const [draft] = useState(loadOrderDraft)
   const [customerName, setCustomerName] = useState(draft?.customerName ?? '')
+  // Existing contact picked in Contacts (convert) or on a repeat order:
+  // the order links to it and no new contact is made.
+  const [contactId] = useState(draft?.contactId ?? '')
+  // New customer (Dec 18): tick the box, add their contact info, and
+  // saving the order also saves them in Contacts, linked to the order.
+  const [isNewCustomer, setIsNewCustomer] = useState(draft?.isNewCustomer ?? false)
+  const [contactPerson, setContactPerson] = useState(draft?.contactPerson ?? '')
+  const [contactPhone, setContactPhone] = useState(draft?.contactPhone ?? '')
+  const [contactEmail, setContactEmail] = useState(draft?.contactEmail ?? '')
+  const [contactTown, setContactTown] = useState(draft?.contactTown ?? '')
+  const [dupWarned, setDupWarned] = useState(false)
   const [itemDescription, setItemDescription] = useState(draft?.itemDescription ?? '')
   const [stockItemId, setStockItemId] = useState(draft?.stockItemId ?? '')
   const [quantity, setQuantity] = useState(draft?.quantity ?? 1)
@@ -321,15 +337,27 @@ function AddOrderForm({ onSubmit, onCancel, busy, isSales, stock }) {
   useEffect(() => {
     try {
       window.localStorage.setItem(ORDER_DRAFT_KEY, JSON.stringify({
-        customerName, itemDescription, stockItemId, quantity, totalCad, dueDate, notes
+        customerName, contactId, isNewCustomer, contactPerson, contactPhone,
+        contactEmail, contactTown, itemDescription, stockItemId, quantity, totalCad, dueDate, notes
       }))
       setDraftSaved(true)
     } catch { /* storage unavailable: form still works */ }
-  }, [customerName, itemDescription, stockItemId, quantity, totalCad, dueDate, notes])
+  }, [customerName, contactId, isNewCustomer, contactPerson, contactPhone, contactEmail, contactTown, itemDescription, stockItemId, quantity, totalCad, dueDate, notes])
   const cancel = () => {
     try { window.localStorage.removeItem(ORDER_DRAFT_KEY) } catch { /* ignore */ }
     onCancel()
   }
+  const towns = useMemo(
+    () => [...new Set(contacts.map((x) => x.town).filter(Boolean))].sort(),
+    [contacts]
+  )
+  const duplicate = isNewCustomer && !contactId
+    ? findDuplicateContact(contacts, {
+        customerName, person: contactPerson, phone: contactPhone,
+        email: contactEmail, town: contactTown
+      })
+    : null
+  const editContact = (setter) => (e) => { setter(e.target.value); setDupWarned(false) }
   const picked = (stock || []).find((s) => String(s.id) === String(stockItemId)) || null
   const shortBy = picked ? Number(quantity || 0) - picked.available : 0
 
@@ -338,16 +366,71 @@ function AddOrderForm({ onSubmit, onCancel, busy, isSales, stock }) {
       className="card mt"
       onSubmit={(e) => {
         e.preventDefault()
+        // Duplicate warning first, same as adding a contact: one tap
+        // to see it, Save anyway to go ahead.
+        if (duplicate && !dupWarned) { setDupWarned(true); return }
         // Sales never sets a price — Landon adds it later (the server
         // enforces this too: a sales order must have no total).
-        onSubmit({ customerName, itemDescription, stockItemId, quantity, totalCad: isSales ? '' : totalCad, dueDate, notes })
+        onSubmit({
+          customerName,
+          contactId: contactId || '',
+          newCustomer: isNewCustomer && !contactId
+            ? { person: contactPerson, phone: contactPhone, email: contactEmail, town: contactTown }
+            : null,
+          isSales,
+          currentUserId,
+          itemDescription, stockItemId, quantity, totalCad: isSales ? '' : totalCad, dueDate, notes
+        })
       }}
     >
       <h2>New order</h2>
       <div className="mt">
-        <Field label="Customer name">
-          <input className="input" required value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="e.g. Jane Smith" />
+        <Field label="Customer name or business">
+          <input className="input" required value={customerName} onChange={editContact(setCustomerName)} placeholder="e.g. Jane Smith" />
         </Field>
+        {contactId ? (
+          <p className="hint" style={{ margin: '0 0 12px' }}>Linked to their contact in Contacts.</p>
+        ) : (
+          <div className="check" style={{ borderBottom: 'none', paddingTop: 0 }}>
+            <input
+              type="checkbox"
+              id="new-customer"
+              checked={isNewCustomer}
+              onChange={(e) => { setIsNewCustomer(e.target.checked); setDupWarned(false) }}
+            />
+            <label className="label" htmlFor="new-customer">
+              New customer — save their contact info
+              <span className="hint" style={{ display: 'block' }}>
+                Adds them to Contacts and links them to this order.{isSales ? ' Assigned to you.' : ''}
+              </span>
+            </label>
+          </div>
+        )}
+        {isNewCustomer && !contactId && (
+          <>
+            <Field label="Contact person (optional)">
+              <input className="input" value={contactPerson} onChange={editContact(setContactPerson)} placeholder="Who you deal with, if it is a business" />
+            </Field>
+            <Field label="Phone">
+              <input className="input" type="tel" value={contactPhone} onChange={editContact(setContactPhone)} placeholder="e.g. 403-555-0123" />
+            </Field>
+            <Field label="Email">
+              <input className="input" type="email" value={contactEmail} onChange={editContact(setContactEmail)} placeholder="e.g. jane@example.com" />
+            </Field>
+            <Field label="Town">
+              <input className="input" list="order-contact-towns" value={contactTown} onChange={editContact(setContactTown)} placeholder="e.g. Bow Island" />
+              <datalist id="order-contact-towns">{towns.map((t) => <option key={t} value={t} />)}</datalist>
+            </Field>
+            {duplicate && dupWarned && (
+              <Notice warn>
+                {duplicate.business}{duplicate.town ? ` in ${duplicate.town}` : ''} is already in contacts
+                {duplicate.assignedName ? `, assigned to ${duplicate.assignedName}` : ''}
+                {duplicate.contactedName ? `, contacted by ${duplicate.contactedName}` : ''}.
+                Tap Save anyway if this is a different customer.
+              </Notice>
+            )}
+          </>
+        )}
         <Field label="Item">
           <input className="input" required value={itemDescription} onChange={(e) => setItemDescription(e.target.value)} placeholder="e.g. 20oz tumbler, black" />
         </Field>
@@ -399,14 +482,14 @@ function AddOrderForm({ onSubmit, onCancel, busy, isSales, stock }) {
         {draftSaved && <p className="hint" style={{ margin: '0 0 8px' }}>Draft saved on this device.</p>}
         <div className="btnrow">
           <button type="button" className="btn ghost" onClick={cancel}>Cancel</button>
-          <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save order'}</button>
+          <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Saving…' : duplicate && dupWarned ? 'Save anyway' : 'Save order'}</button>
         </div>
       </div>
     </form>
   )
 }
 
-function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCustomer, onBack, refresh, readOnly = false }) {
+function OrderDetail({ order, contact = null, stock, role, history = [], onOpenOrder, onNewForCustomer, onBack, refresh, readOnly = false }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
@@ -498,6 +581,7 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
     run(async () => {
       await createOrder({
         customerName: order.customerName,
+        contactId: order.contactId || '',
         itemDescription: order.itemDescription,
         stockItemId: order.stockItemId ? String(order.stockItemId) : '',
         quantity: order.quantity,
@@ -546,6 +630,14 @@ function OrderDetail({ order, stock, role, history = [], onOpenOrder, onNewForCu
         <MoneyLine label="Balance owing" value={order.balanceCad} strong />
         <div className="kv"><span className="k">Due</span><span className="v">{order.dueDate ? shortDate(order.dueDate) : 'No due date'}</span></div>
         <div className="kv"><span className="k">Created</span><span className="v">{shortDate(order.createdAt)}</span></div>
+        {contact && (
+          <div className="kv">
+            <span className="k">Contact</span>
+            <span className="v">
+              {[contact.person, contact.phone, contact.email, contact.town].filter(Boolean).join(' · ') || contact.business}
+            </span>
+          </div>
+        )}
         {linkedStock && (
           <div className="kv">
             <span className="k">Stock item</span>

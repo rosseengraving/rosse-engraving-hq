@@ -20,6 +20,7 @@ export function ordersCsv(orders) {
   return toCsv(orders, [
     { label: 'Order ID', value: (o) => o.id },
     { label: 'Customer', value: (o) => o.customerName },
+    { label: 'Contact ID', value: (o) => o.contactId },
     { label: 'Item', value: (o) => o.itemDescription },
     { label: 'Quantity', value: (o) => o.quantity },
     { label: 'Status', value: (o) => o.status },

@@ -22,7 +22,7 @@
 //   owner    — everything.
 //
 // Row mapping converts snake_case columns to the camelCase shapes the UI uses:
-//   order { id, createdBy, customerName, itemDescription, stockItemId, quantity,
+//   order { id, createdBy, customerName, contactId, itemDescription, stockItemId, quantity,
 //           totalCad, status, dueDate, notes, createdAt, updatedAt, amountPaidCad,
 //           balanceCad,
 //           payments: [{id, amountCad, method, note, paidAt}],
@@ -35,6 +35,7 @@
 // on that alone.
 
 import { supabase } from './supabase'
+import { newCustomerContact } from './newCustomer'
 
 // PostgREST caps a single response (1000 rows by default). Page
 // through with range() so counts, balances, and backups never
@@ -114,6 +115,7 @@ const mapOrder = (row, payments = [], steps = []) => {
     id: row.id,
     createdBy: row.created_by || null,
     customerName: row.customer_name,
+    contactId: row.contact_id || null,
     itemDescription: row.item_description,
     stockItemId: row.stock_item_id || null,
     quantity: row.quantity,
@@ -482,19 +484,35 @@ export async function listOrders() {
   )
 }
 
-export async function createOrder({ customerName, itemDescription, stockItemId, quantity, totalCad, dueDate, notes }) {
+export async function createOrder({ customerName, contactId, newCustomer, isSales, currentUserId, itemDescription, stockItemId, quantity, totalCad, dueDate, notes }) {
   if (!String(customerName || '').trim()) throw new Error('Enter the customer name.')
   if (!String(itemDescription || '').trim()) throw new Error('Enter what the order is for.')
   if (!(Number.isInteger(Number(quantity)) && Number(quantity) >= 1)) throw new Error('Quantity must be a whole number, at least 1.')
   if (totalCad !== '' && totalCad !== null && totalCad !== undefined && Number(totalCad) < 0)
     throw new Error('Total cannot be less than $0.')
+  // New customer (Dec 18): build the contact payload up front so a bad
+  // email fails before anything is saved.
+  const contactPayload = newCustomer
+    ? newCustomerContact({ customerName, ...newCustomer }, { isSales, currentUserId })
+    : null
   if (previewSandbox) {
+    // Preview never saves: the contact lands in the sandbox copy only,
+    // assigned to the previewed Sales person, and the order links to it.
+    let linkedContactId = contactId || null
+    if (contactPayload) {
+      const contact = await addContact({
+        ...contactPayload,
+        assignedTo: isSales ? previewSandbox.actorAuthId : contactPayload.assignedTo
+      })
+      linkedContactId = contact.id
+    }
     const order = recalcOrder({
       id: previewId(),
       // Attributed to the previewed person, so a Sales preview shows
       // the new order in their list exactly as the real thing would.
       createdBy: previewSandbox.actorAuthId,
       customerName: customerName.trim(),
+      contactId: linkedContactId,
       itemDescription: itemDescription.trim(),
       stockItemId: stockItemId ? Number(stockItemId) : null,
       quantity: Number(quantity),
@@ -521,11 +539,24 @@ export async function createOrder({ customerName, itemDescription, stockItemId, 
   } catch {
     createdBy = null // fall through: the DB default auth.uid() covers it
   }
+  // Save the new customer's contact first, then link the order to it.
+  // Sales contacts are assigned to the Sales person who took the order
+  // (RLS only allows Sales to insert contacts assigned to themselves
+  // or unassigned, so this also keeps the insert legal).
+  let linkedContactId = contactId ? Number(contactId) : null
+  if (contactPayload) {
+    const contact = await addContact({
+      ...contactPayload,
+      assignedTo: isSales ? createdBy : contactPayload.assignedTo
+    })
+    linkedContactId = contact.id
+  }
   const { data, error } = await supabase
     .from('orders')
     .insert({
       ...(createdBy ? { created_by: createdBy } : {}),
       customer_name: customerName.trim(),
+      contact_id: linkedContactId,
       item_description: itemDescription.trim(),
       // Which blank this order is for. Optional — null means the order
       // is not tied to a stock item and reserves nothing. Picking one
@@ -547,6 +578,7 @@ export async function createOrder({ customerName, itemDescription, stockItemId, 
 export async function updateOrder(id, fields) {
   const patch = {}
   if (fields.customerName !== undefined) patch.customer_name = fields.customerName.trim()
+  if (fields.contactId !== undefined) patch.contact_id = fields.contactId ? Number(fields.contactId) : null
   if (fields.itemDescription !== undefined) patch.item_description = fields.itemDescription.trim()
   if (fields.stockItemId !== undefined)
     patch.stock_item_id = fields.stockItemId ? Number(fields.stockItemId) : null
@@ -560,6 +592,7 @@ export async function updateOrder(id, fields) {
     const order = sandboxOrder(id)
     if (!order) throw new Error('Order not found.')
     if (patch.customer_name !== undefined) order.customerName = patch.customer_name
+    if (patch.contact_id !== undefined) order.contactId = patch.contact_id
     if (patch.item_description !== undefined) order.itemDescription = patch.item_description
     if (patch.stock_item_id !== undefined) order.stockItemId = patch.stock_item_id
     if (patch.quantity !== undefined) order.quantity = patch.quantity
@@ -831,7 +864,7 @@ export async function undoContacted(id) {
   if (error) throw error
 }
 
-export async function addContact({ business, person, email, phone, town, priority, notes, assignedTo }) {
+export async function addContact({ business, person, email, phone, town, priority, status, notes, assignedTo }) {
   if (previewSandbox) {
     const assignee = previewSandbox.members.find((m) => m.authId && m.authId === assignedTo)
     const contact = {
@@ -839,7 +872,7 @@ export async function addContact({ business, person, email, phone, town, priorit
       person: person ? person.trim() : null,
       email: email ? email.trim() : null,
       phone: phone ? phone.trim() : null,
-      status: 'not_contacted', notes: notes || '', nextStep: null, lastTouch: null,
+      status: status || 'not_contacted', notes: notes || '', nextStep: null, lastTouch: null,
       assignedTo: assignedTo || null,
       assignedName: assignee ? assignee.name : null,
       assignedColor: assignee ? assignee.color : null,
@@ -864,6 +897,7 @@ export async function addContact({ business, person, email, phone, town, priorit
       phone: phone ? phone.trim() : null,
       town: town ? town.trim() : null,
       priority: priority || null,
+      status: status || 'not_contacted',
       notes: notes || '',
       assigned_to: assignedTo || null
     })

@@ -110,6 +110,7 @@ create table if not exists public.orders (
   customer_name    text,
   item_description text,
   stock_item_id    bigint references public.stock_items(id) on delete set null,
+  contact_id       bigint, -- FK added after contacts exists (below)
   quantity         int check (quantity >= 0),
   total_cad        numeric(10,2) check (total_cad >= 0),
   status           text check (status in ('quote','awaiting_payment','paid_ready','in_production','done','picked_up','cancelled')),
@@ -212,6 +213,7 @@ begin
       or old.created_at    is distinct from new.created_at
       or old.created_by    is distinct from new.created_by
       or old.stock_item_id is distinct from new.stock_item_id
+      or old.contact_id    is distinct from new.contact_id
     then
       raise exception 'Sales users may only change an order''s status and notes (price changes are not allowed).';
     end if;
@@ -497,6 +499,13 @@ grant select, insert, update, delete on public.contacts to authenticated;
 grant select, insert, update, delete on public.contacts to service_role;
 grant usage, select on sequence public.contacts_id_seq to authenticated;
 grant usage, select on sequence public.contacts_id_seq to service_role;
+-- Order -> contact link (Dec 18, 2026): new-customer orders save a
+-- contact and link to it; deleting a contact unlinks, never deletes
+-- orders. See migrations/20261220_order_contact_link.sql.
+alter table public.orders
+  add column if not exists contact_id bigint
+  references public.contacts(id) on delete set null;
+create index if not exists orders_contact_id_idx on public.orders (contact_id);
 -- Contacts workbook fields (Dec 13, 2026).
 -- Master source is Landon's Bow_Island_Contact_List.xlsx (634 businesses,
 -- 5 towns) with his colour coding preserved as `priority`:

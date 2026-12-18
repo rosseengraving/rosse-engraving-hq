@@ -1072,7 +1072,8 @@ function ContactDetail({ contact, members, byAuthId, role, currentUserId, busy, 
   const convert = () => {
     try {
       window.localStorage.setItem('hq-order-draft', JSON.stringify({
-        customerName: contact.business, itemDescription: '', stockItemId: '',
+        customerName: contact.business, contactId: contact.id,
+        itemDescription: '', stockItemId: '',
         quantity: 1, totalCad: '', dueDate: '',
         notes: contact.person ? `Contact: ${contact.person}` : ''
       }))

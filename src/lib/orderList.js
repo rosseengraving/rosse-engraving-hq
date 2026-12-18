@@ -75,9 +75,14 @@ export function sortOrders(orders, sortId) {
 // Other orders for the same customer (case-insensitive), newest first.
 export function customerHistory(orders, order) {
   const name = (order.customerName || '').trim().toLowerCase()
-  if (!name) return []
+  if (!name && !order.contactId) return []
   return orders
-    .filter((o) => o.id !== order.id && (o.customerName || '').trim().toLowerCase() === name)
+    .filter((o) => o.id !== order.id && (
+      // Linked contact wins: same contact, even if the name was typed
+      // a little differently on an older order.
+      (order.contactId && o.contactId && String(o.contactId) === String(order.contactId)) ||
+      (name && (o.customerName || '').trim().toLowerCase() === name)
+    ))
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
 }
 
