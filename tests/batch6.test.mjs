@@ -1,6 +1,6 @@
 import assert from 'node:assert'
 import { buildQuote, quoteText } from '../src/lib/quote.js'
-import { quickFilterMatch, sortOrders, customerHistory } from '../src/lib/orderList.js'
+import { quickFilterMatch, filterOrders, sortOrders, customerHistory } from '../src/lib/orderList.js'
 import { ordersCsv, contactsCsv, backupJson, toCsv } from '../src/lib/exportData.js'
 
 let n = 0; const ok = (c, m) => { assert(c, m); n++ }
@@ -45,6 +45,17 @@ ok(sortOrders(orders, 'due').at(-1).id === 3, 'closed sinks')
 ok(sortOrders(orders, 'owing')[0].id === 4, 'owing sort')
 ok(sortOrders(orders, 'customer')[0].id === 2, 'customer sort')
 ok(customerHistory(orders, orders[0]).length === 1, 'history')
+// Past orders (Dec 17): default open hides picked up, Past shows them,
+// search from open still finds them, other filters stay exact.
+const withCancelled = [...orders, { id: 5, customerName: 'Delta', status: 'cancelled', dueDate: null, totalCad: 10, balanceCad: 0, createdAt: '2026-12-11' }]
+ok(quickFilterMatch(orders[2], 'past') === true, 'picked up is past')
+ok(quickFilterMatch(withCancelled[4], 'past') === true, 'cancelled is past')
+ok(filterOrders(withCancelled, {}).length === 3, 'default open only')
+ok(filterOrders(withCancelled, { quick: 'past' }).length === 2, 'past filter')
+ok(filterOrders(withCancelled, { quick: 'all' }).length === 5, 'everything')
+ok(filterOrders(withCancelled, { query: 'beta' }).length === 2, 'search open finds past')
+ok(filterOrders(withCancelled, { quick: 'past', query: 'beta' }).length === 1, 'search within past')
+ok(filterOrders(withCancelled, { filter: 'picked_up', quick: 'all' }).length === 1, 'status picked up')
 
 // Export
 const csv = ordersCsv([{ ...orders[0], itemDescription: 'Cup, black "x"', notes: '=SUM(A1)', amountPaidCad: 60 }])

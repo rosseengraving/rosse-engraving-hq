@@ -75,11 +75,13 @@ export const HELP_ENTRIES = [
   {
     id: 'find-order',
     question: 'How do I find an order?',
-    keywords: ['find order', 'search order', 'sort', 'overdue', 'balance owing', 'not priced', 'filter orders'],
+    keywords: ['find order', 'search order', 'sort', 'overdue', 'balance owing', 'not priced', 'filter orders', 'past orders', 'picked up orders', 'old orders', 'completed orders', 'where did my order go'],
     intro: '',
     steps: [
-      'On the Orders tab, type a customer, item, or note in the search box.',
-      'Tap Filter, then choose one: Open, Overdue, Balance owing, Not priced, or a status. Only one filter at a time; picking a new one replaces the old. The Filter button shows the one that is on.',
+      'Orders opens on open orders only. Picked-up and cancelled orders are hidden so the list stays short.',
+      'To see them, tap Filter, then Past orders. Everything shows open and past together.',
+      'Searching from the open list also finds past orders, so type a customer, item, or note in the search box.',
+      'Tap Filter, then choose one: Open orders, Past orders, Overdue, Balance owing, Not priced, or a status. Only one filter at a time; picking a new one replaces the old.',
       'Tap "Show ... orders" to apply your pick. Sort by is in the same Filter panel: newest, due soonest, largest balance first, or customer A to Z. To reset, tap Filter, Clear all, then Show. Clear the search box separately. The app remembers your pick.',
       'Open an order and scroll to "This customer" to see their other orders, or start a new order for them.'
     ],

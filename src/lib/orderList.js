@@ -1,13 +1,16 @@
 // Orders list filtering and sorting. Pure functions, unit tested.
 
+// Default view is Open orders (Landon, Dec 17, 2026): picked-up
+// orders cluttered the list. Past orders is its own filter.
 export const QUICK_FILTERS = [
-  { id: 'all', label: 'Everything' },
-  { id: 'open', label: 'Open' },
+  { id: 'open', label: 'Open orders' },
+  { id: 'past', label: 'Past orders' },
   { id: 'overdue', label: 'Overdue' },
   { id: 'owing', label: 'Balance owing' },
   { id: 'unpriced', label: 'Not priced' },
   { id: 'due-today', label: 'Due today' },
-  { id: 'due-3', label: 'Due in 3 days' }
+  { id: 'due-3', label: 'Due in 3 days' },
+  { id: 'all', label: 'Everything' }
 ]
 
 export const ORDER_SORTS = [
@@ -17,7 +20,8 @@ export const ORDER_SORTS = [
   { id: 'customer', label: 'Customer A–Z' }
 ]
 
-const isOpen = (o) => o.status !== 'picked_up' && o.status !== 'cancelled'
+export const isPastOrder = (o) => o.status === 'picked_up' || o.status === 'cancelled'
+const isOpen = (o) => !isPastOrder(o)
 const isOverdue = (o, now = Date.now()) =>
   isOpen(o) && o.dueDate && new Date(o.dueDate + 'T23:59:59').getTime() < now
 
@@ -32,6 +36,7 @@ const addDays = (dateStr, days) => {
 export function quickFilterMatch(order, quickId, now = Date.now(), today = edmontonToday()) {
   switch (quickId) {
     case 'open': return isOpen(order)
+    case 'past': return isPastOrder(order)
     case 'overdue': return isOverdue(order, now)
     case 'owing': return isOpen(order) && order.status !== 'quote' && (order.balanceCad || 0) > 0
     case 'unpriced': return isOpen(order) && order.totalCad === null
@@ -74,4 +79,22 @@ export function customerHistory(orders, order) {
   return orders
     .filter((o) => o.id !== order.id && (o.customerName || '').trim().toLowerCase() === name)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+}
+
+// One filter at a time plus search. Searching from the default Open
+// view also finds past orders, so an old job is never lost; any
+// other filter keeps its exact meaning while searching.
+export function filterOrders(orders, { filter = 'all', quick = 'open', query = '' } = {}) {
+  const q = query.trim().toLowerCase()
+  return orders.filter((o) => {
+    if (filter !== 'all' && o.status !== filter) return false
+    const searchAll = q && filter === 'all' && quick === 'open'
+    if (!searchAll && !quickFilterMatch(o, quick)) return false
+    if (!q) return true
+    return (
+      (o.customerName || '').toLowerCase().includes(q) ||
+      (o.itemDescription || '').toLowerCase().includes(q) ||
+      (o.notes || '').toLowerCase().includes(q)
+    )
+  })
 }
